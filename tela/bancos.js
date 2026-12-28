@@ -53,7 +53,7 @@ function linhasDe(dentro, nivel) {
             detalhe: NOMES_DOS_BANCOS[item.banco], ler: item.tipo === 'pasta' ? null : () => ponte.basesDaConexao(item.id), menu: () => menuDoItem(item), tipo: item.banco ?? 'pasta' });
         ligarArrasto(linha, item);
         const filhos = !abertosNaArvore.has(chave) ? []
-            : item.tipo === 'pasta' ? linhasDe(item.id, nivel + 1) : filhosDoBanco(chave, nivel + 1, (bases) => (bases === null ? linhasDasTabelas(item, '', nivel + 1, chave)
+            : item.tipo === 'pasta' ? linhasDe(item.id, nivel + 1) : filhosDoBanco(chave, nivel + 1, (bases) => (bases === null ? gruposDoArquivo(item, nivel + 1)
                 : bases.map((base) => linhasDaBase(item, base, nivel + 1))));
         return [linha, ...filhos.flat(Infinity)];
     });
@@ -61,40 +61,108 @@ function linhasDe(dentro, nivel) {
 
 function linhasDaBase(conexao, base, nivel) {
     const chave = chaveDoNo(conexao.id, base);
-    return [linhaDoBanco({ chave, nivel, nome: base, desenho: 'esquema', ler: () => ponte.tabelasDaBase(conexao.id, base), menu: () => menuDaBase(conexao, base, chave) }),
-        ...(abertosNaArvore.has(chave) ? filhosDoBanco(chave, nivel + 1, (tabelas) => tabelas.map((t) => linhasDaTabela(conexao, base, t, nivel + 1))) : [])];
+    return [linhaDoBanco({ chave, nivel, nome: base, desenho: 'esquema', ler: () => lerTabelas(conexao.id, base), menu: () => menuDaBase(conexao, base) }),
+        ...(abertosNaArvore.has(chave) ? gruposDaBase(conexao, base, nivel + 1) : [])];
 }
 
-/** O SQLite não tem bancos dentro: as tabelas ficam direto na conexão. */
-function linhasDasTabelas(conexao, base, nivel, daConexao) {
-    const chave = chaveDoNo(conexao.id, base);
+/** O SQLite não tem bancos dentro: os grupos ficam direto na conexão. */
+function gruposDoArquivo(conexao, nivel) {
+    const chave = chaveDoNo(conexao.id, '');
     if (!lidosDoBanco.has(chave)) {
-        lerDoBanco(chave, () => ponte.tabelasDaBase(conexao.id, base));
+        lerDoBanco(chave, () => lerTabelas(conexao.id, ''));
     }
-    return daConexao && filhosDoBanco(chave, nivel, (tabelas) => tabelas.map((t) => linhasDaTabela(conexao, base, t, nivel)));
+    return gruposDaBase(conexao, '', nivel);
 }
+
+/** O grupo das tabelas já vem aberto: é o que a pessoa quase sempre procura. */
+function lerTabelas(id, base) {
+    abertosNaArvore.add(chaveDoGrupo(id, base, 'tabelas'));
+    return ponte.tabelasDaBase(id, base);
+}
+
+/** O null separa os grupos das tabelas, que têm o esquema neste lugar. */
+const chaveDoGrupo = (id, base, grupo) => chaveDoNo(id, base, null, grupo);
+
+function gruposDaBase(conexao, base, nivel) {
+    return filhosDoBanco(chaveDoNo(conexao.id, base), nivel, (tabelas) => {
+        const grupo = (id, nome, desenho, itens, desenhar, ler = null) => {
+            const chave = chaveDoGrupo(conexao.id, base, id);
+            const linha = linhaDoBanco({ chave, nivel, nome, desenho, detalhe: Array.isArray(itens) ? itens.length : '', ler });
+            const filhos = !abertosNaArvore.has(chave) ? [] : ler ? filhosDoBanco(chave, nivel + 1, (l) => l.map(desenhar)) : itens.length === 0 ? avisoNaArvore('Vazio', nivel + 1) : itens.map(desenhar);
+            return [linha, ...filhos];
+        };
+        const daTabela = (t) => linhasDaTabela(conexao, base, t, nivel + 1);
+        const daRotina = (r) => linhasDaRotina(conexao, base, r, nivel + 1);
+        const rotinas = (id, nome, desenho, tipo) => grupo(id, nome, desenho, lidosDoBanco.get(chaveDoGrupo(conexao.id, base, id)), daRotina, () => ponte.rotinasDaBase(conexao.id, base, tipo));
+        return [
+            grupo('tabelas', 'Tabelas', 'tabela', tabelas.filter((t) => t.tipo !== 'visao'), daTabela),
+            grupo('visoes', 'Visões', 'olho', tabelas.filter((t) => t.tipo === 'visao'), daTabela),
+            ...(conexao.banco === 'sqlite' ? [] : [ // ele não tem
+                rotinas('funcoes', 'Funções', 'funcao', 'funcao'),
+                rotinas('procedimentos', 'Procedures', 'engrenagem', 'procedimento'),
+            ]),
+        ];
+    }, false); // sem tabelas, ainda pode ter functions
+}
+
+/** Aberta, mostra os parâmetros; o clique no nome abre o código. */
+function linhasDaRotina(conexao, base, rotina, nivel) {
+    const chave = chaveDoNo(conexao.id, base, null, rotina.tipo, rotina.esquema, rotina.nome, rotina.numero);
+    const abrir = (qual) => tentar(async () => abrirScript(conexao.id, base, await ponte.scriptDaRotina(conexao.id, base, rotina, qual)));
+    return [linhaDoBanco({ chave, nivel, nome: nomeDaTabela(rotina), desenho: rotina.tipo === 'funcao' ? 'funcao' : 'engrenagem', detalhe: rotina.detalhe, ler: () => ponte.parametrosDaRotina(conexao.id, base, rotina),
+        abrir: () => abrir('codigo'), menu: () => [['Ver código', () => abrir('codigo')], ['Script para executar', () => abrir('chamada')]] }),
+    ...(abertosNaArvore.has(chave) ? filhosDoBanco(chave, nivel + 1, (parametros) => parametros.map((p, i) => linhaDoBanco({
+        chave: `${chave}/${i}`, nivel: nivel + 1, folha: true, nome: p.modo === 'RETORNO' ? 'Retorna' : p.nome, desenho: p.modo === 'RETORNO' ? 'voltar' : 'coluna',
+        detalhe: p.tipo.toLowerCase() + (['OUT', 'INOUT'].includes(p.modo) ? ` · ${p.modo.toLowerCase()}` : ''),
+    }))) : [])];
+}
+
+/** O que cada tabela mostra, em grupos. Uma visão só tem os campos e os scripts. */
+const GRUPOS_DA_TABELA = [
+    { id: 'campos', nome: 'Campos', desenho: 'coluna', ler: (...onde) => ponte.colunasDaTabela(...onde),
+        item: (c) => ({ nome: c.nome, desenho: c.chave ? 'chave' : 'coluna', detalhe: c.tipo.toLowerCase() + (c.nulo ? ' ?' : '') }) },
+    { id: 'indices', nome: 'Índices', desenho: 'lista', soTabela: true, ler: (...onde) => ponte.indicesDaTabela(...onde),
+        item: (i) => ({ nome: i.nome, desenho: i.chave ? 'chave' : 'lista', detalhe: i.colunas.join(', ') + (i.unico && !i.chave ? ' · único' : '') }) },
+    { id: 'estrangeiras', nome: 'Chaves estrangeiras', desenho: 'ligacao', soTabela: true, ler: (...onde) => ponte.estrangeirasDaTabela(...onde),
+        item: (e) => ({ nome: `${e.colunas.join(', ')} → ${e.alvo}`, desenho: 'ligacao', detalhe: e.colunasDoAlvo.join(', ') }) },
+    { id: 'gatilhos', nome: 'Gatilhos', desenho: 'raio', soTabela: true, ler: (...onde) => ponte.gatilhosDaTabela(...onde),
+        item: (g) => ({ nome: g.nome, desenho: 'raio', detalhe: g.quando.toLowerCase() }) },
+];
+const SCRIPTS_DA_TABELA = ['select', 'insert', 'update', 'delete', 'create'];
 
 function linhasDaTabela(conexao, base, tabela, nivel) {
     const { esquema, nome, tipo } = tabela;
-    const chave = chaveDoNo(conexao.id, base, esquema, nome);
-    return [linhaDoBanco({ chave, nivel, nome: nomeDaTabela(tabela), desenho: tipo === 'visao' ? 'olho' : 'tabela', ler: () => ponte.colunasDaTabela(conexao.id, base, tabela),
-        abrir: () => abrirTabela(conexao.id, base, tabela), menu: () => menuDaTabela(conexao, base, tabela) }),
-    ...(abertosNaArvore.has(chave) ? filhosDoBanco(chave, nivel + 1, (colunas) => colunas.map((c) => linhaDoBanco({
-        chave: `${chave}/${c.nome}`, nivel: nivel + 1, nome: c.nome, desenho: c.chave ? 'chave' : 'coluna', detalhe: c.tipo.toLowerCase() + (c.nulo ? ' ?' : ''), folha: true,
-    }))) : [])];
+    const partes = [conexao.id, base, esquema, nome];
+    const chave = chaveDoNo(...partes);
+    const linha = linhaDoBanco({ chave, nivel, nome: nomeDaTabela(tabela), desenho: tipo === 'visao' ? 'olho' : 'tabela', abrir: () => abrirTabela(conexao.id, base, tabela), menu: () => menuDaTabela(conexao, base, tabela) });
+    if (!abertosNaArvore.has(chave)) {
+        return [linha];
+    }
+    const grupos = GRUPOS_DA_TABELA.filter((g) => !g.soTabela || tipo !== 'visao').map((g) => {
+        const doGrupo = chaveDoNo(...partes, g.id);
+        return [linhaDoBanco({ chave: doGrupo, nivel: nivel + 1, nome: g.nome, desenho: g.desenho, detalhe: Array.isArray(lidosDoBanco.get(doGrupo)) ? lidosDoBanco.get(doGrupo).length : '', ler: () => g.ler(conexao.id, base, tabela) }),
+            ...(abertosNaArvore.has(doGrupo) ? filhosDoBanco(doGrupo, nivel + 2, (itens) => itens.map((item, i) => linhaDoBanco({ chave: `${doGrupo}/${i}`, nivel: nivel + 2, folha: true, ...g.item(item) }))) : [])];
+    });
+    const dosScripts = chaveDoNo(...partes, 'scripts');
+    const scripts = SCRIPTS_DA_TABELA.filter((qual) => tipo !== 'visao' || ['select', 'create'].includes(qual)).map((qual) => linhaDoBanco({
+        chave: `${dosScripts}/${qual}`, nivel: nivel + 2, nome: qual.toUpperCase(), desenho: 'script', folha: true, abrir: () => tentar(async () => abrirScript(conexao.id, base, await ponte.scriptDaTabela(conexao.id, base, tabela, qual))),
+    }));
+    return [linha, ...grupos, linhaDoBanco({ chave: dosScripts, nivel: nivel + 1, nome: 'Scripts SQL', desenho: 'script' }), ...(abertosNaArvore.has(dosScripts) ? scripts : [])];
 }
 
 const nomeDaTabela = ({ esquema, nome }) => (['', 'public', 'dbo'].includes(esquema) ? nome : `${esquema}.${nome}`);
 
+function avisoNaArvore(texto, nivel, classe = '') {
+    const p = criar('p', { className: classe, textContent: texto, title: texto });
+    p.style.setProperty('--nivel', nivel);
+    return [p];
+}
+
 /** O que o banco respondeu, ou uma linha que diz por que ainda não há nada. */
-function filhosDoBanco(chave, nivel, desenhar) {
+function filhosDoBanco(chave, nivel, desenhar, dizerVazio = true) {
     const lido = lidosDoBanco.get(chave);
-    const aviso = (texto, classe = '') => {
-        const p = criar('p', { className: classe, textContent: texto, title: texto });
-        p.style.setProperty('--nivel', nivel);
-        return [p];
-    };
-    return lido === undefined || lido === 'lendo' ? aviso('Lendo…') : lido?.erro ? aviso(lido.erro, 'com-erro') : lido?.length === 0 ? aviso('Vazio') : desenhar(lido);
+    const aviso = (texto, classe) => avisoNaArvore(texto, nivel, classe);
+    return lido === undefined || lido === 'lendo' ? aviso('Lendo…') : lido?.erro ? aviso(lido.erro, 'com-erro') : dizerVazio && lido?.length === 0 ? aviso('Vazio') : desenhar(lido);
 }
 
 async function lerDoBanco(chave, ler) {
@@ -201,10 +269,24 @@ const menuDoItem = (item) => (item.tipo === 'pasta' ? [...itensNovos(item.id), n
     ['Excluir', () => excluirConexao(item)],
 ]);
 
-const menuDaBase = (conexao, base, chave) => [
+const menuDaBase = (conexao, base) => [
     ['Abrir SQL', () => abrirSql(conexao.id, base)],
-    ['Atualizar', () => { lidosDoBanco.delete(chave); abertosNaArvore.has(chave) && lerDoBanco(chave, () => ponte.tabelasDaBase(conexao.id, base)); desenharBancos(); }],
+    ['Atualizar', () => atualizarBase(conexao.id, base)],
 ];
+
+/** O que estava aberto lá dentro fecha, porque pode ter mudado. */
+function atualizarBase(id, base) {
+    const chave = chaveDoNo(id, base);
+    const eraAberta = abertosNaArvore.has(chave);
+    for (const colecao of [lidosDoBanco, abertosNaArvore]) {
+        [...colecao.keys()].filter((c) => { const [i, b] = JSON.parse(c); return i === id && b === base; }).forEach((c) => colecao.delete(c));
+    }
+    if (eraAberta) {
+        abertosNaArvore.add(chave);
+        lerDoBanco(chave, () => lerTabelas(id, base));
+    }
+    desenharBancos();
+}
 
 const menuDaTabela = (conexao, base, tabela) => [
     ['Ver dados', () => abrirTabela(conexao.id, base, tabela)],
@@ -429,6 +511,20 @@ async function abrirSql(id, base) {
     trocandoSql = false;
     mostrarSql();
     editorDoSql.focus();
+}
+
+/** Entra depois do que a pessoa já escreveu, e fica selecionado: o Ctrl+Enter executa só ele. */
+async function abrirScript(id, base, script) {
+    await abrirSql(id, base);
+    const modelo = editorDoSql.getModel();
+    const fim = modelo.getFullModelRange().getEndPosition();
+    const antes = modelo.getValue().trim() === '' ? '' : modelo.getLineContent(fim.lineNumber) === '' ? '\n' : '\n\n';
+    editorDoSql.pushUndoStop();
+    editorDoSql.executeEdits('script', [{ range: monaco.Range.fromPositions(fim), text: antes + script }]);
+    editorDoSql.pushUndoStop();
+    const inicio = antes === '' ? new monaco.Position(1, 1) : new monaco.Position(fim.lineNumber + antes.length, 1);
+    editorDoSql.setSelection(monaco.Range.fromPositions(inicio, modelo.getFullModelRange().getEndPosition()));
+    editorDoSql.revealLineNearTop(inicio.lineNumber);
 }
 
 function criarEditorDoSql() {

@@ -30,6 +30,7 @@ class Bancos {
         this.abertas = new Map(); // chave => promessa da conversa com o banco
         this.rodando = new Set(); // chaves com um comando em andamento
         this.canceladas = new Set();
+        this.filas = new Map(); // chave => o último pedido dela
     }
 
     /** @returns {object[]} pastas { id, tipo, nome, dentro } e conexões, que têm mais os dados do servidor */
@@ -144,6 +145,81 @@ class Bancos {
         return linhas.map(([coluna, tipo, nulo, chave]) => ({ nome: coluna, tipo, nulo: ehSim(nulo), chave: ehSim(chave) }));
     }
 
+    /** @returns {Promise<{ nome: string, colunas: string[], unico: boolean, chave: boolean }[]>} */
+    async indices(id, base, tabela) {
+        const linhas = await this.lerDaTabela(id, base, tabela, 'indices');
+        return porNome(linhas, ([, , unico, chave]) => ({ unico: ehSim(unico), chave: ehSim(chave) }));
+    }
+
+    /** @returns {Promise<{ nome: string, colunas: string[], alvo: string, colunasDoAlvo: string[] }[]>} */
+    async estrangeiras(id, base, tabela) {
+        const linhas = await this.lerDaTabela(id, base, tabela, 'estrangeiras');
+        return porNome(linhas, ([, , alvo], grupo) => ({ alvo, colunasDoAlvo: grupo.map((l) => l[3]) }));
+    }
+
+    /** @returns {Promise<{ nome: string, quando: string }[]>} */
+    async gatilhos(id, base, tabela) {
+        return (await this.lerDaTabela(id, base, tabela, 'gatilhos')).map(([nome, quando]) => ({ nome, quando }));
+    }
+
+    async lerDaTabela(id, base, { esquema, nome }, consulta) {
+        const [{ linhas }] = await this.rodarEm(id, base, 'arvore', this.conector(id)[consulta]({ base, esquema, nome }));
+        return linhas;
+    }
+
+    /**
+     * Um comando pronto para a pessoa completar. Os valores ficam como :nome, que nenhum banco executa sem querer.
+     * @param {'select'|'insert'|'update'|'delete'|'create'} qual
+     */
+    async script(id, base, { esquema, nome, tipo }, qual) {
+        const c = this.conector(id);
+        const alvo = { base, esquema, nome, tipo: tipo === 'visao' ? 'visao' : 'tabela' };
+        if (qual === 'create') {
+            const ler = async (sql) => (await this.rodarEm(id, base, 'arvore', sql))[0].linhas;
+            return `${(await c.criacao(alvo, ler)).trim().replace(/;$/, '')};`;
+        }
+        const colunas = await this.colunas(id, base, alvo);
+        const chaves = colunas.filter((coluna) => coluna.chave);
+        const valor = (coluna) => `:${coluna.nome.replace(/[^\p{L}\p{N}_]/gu, '_')}`;
+        const igual = (coluna) => `${c.nome(coluna.nome)} = ${valor(coluna)}`;
+        const tabela = c.tabela(alvo);
+        const nomes = colunas.map((coluna) => c.nome(coluna.nome)).join(', ');
+        const onde = `WHERE ${(chaves.length > 0 ? chaves : colunas).map(igual).join('\n  AND ')};`;
+        const mudaveis = colunas.filter((coluna) => !coluna.chave);
+        return {
+            select: () => (c.ordem ? `SELECT TOP 100 ${nomes}\nFROM ${tabela};` : `SELECT ${nomes}\nFROM ${tabela}\nLIMIT 100;`),
+            insert: () => `INSERT INTO ${tabela} (${nomes})\nVALUES (${colunas.map(valor).join(', ')});`,
+            update: () => `UPDATE ${tabela}\nSET ${(mudaveis.length > 0 ? mudaveis : colunas).map(igual).join(',\n    ')}\n${onde}`,
+            delete: () => `DELETE FROM ${tabela}\n${onde}`,
+        }[qual]();
+    }
+
+    /** @param {'funcao'|'procedimento'} tipo @returns {Promise<{ esquema: string, nome: string, tipo: string, numero: string, detalhe: string }[]>} */
+    async rotinas(id, base, tipo) {
+        const [{ linhas }] = await this.rodarEm(id, base, 'arvore', this.conector(id).rotinas(base, tipo));
+        return linhas.map(([esquema, nome, numero, detalhe]) => ({ esquema, nome, tipo, numero, detalhe }));
+    }
+
+    /** @returns {Promise<{ nome: string, tipo: string, modo: string }[]>} modo: IN, OUT, INOUT, COLUNA ou RETORNO */
+    async parametros(id, base, rotina) {
+        const [{ linhas }] = await this.rodarEm(id, base, 'arvore', this.conector(id).parametros(rotinaDe(base, rotina)));
+        return linhas.map(([nome, tipo, modo]) => ({ nome, tipo, modo }));
+    }
+
+    /** @param {'codigo'|'chamada'} qual */
+    async scriptDaRotina(id, base, pedido, qual) {
+        const c = this.conector(id);
+        const rotina = rotinaDe(base, pedido);
+        if (qual === 'chamada') {
+            return c.chamada(rotina, (await this.parametros(id, base, rotina)).filter(({ modo }) => modo !== 'RETORNO'));
+        }
+        const texto = await c.codigo(rotina, async (sql) => (await this.rodarEm(id, base, 'arvore', sql))[0].linhas);
+        if (!texto) {
+            throw new Error('O banco não deixa este usuário ver o código.');
+        }
+        return texto.trim();
+    }
+
     /** Uma página da tabela, na ordem da chave. */
     async linhas(id, base, { esquema, nome }, pagina) {
         const c = this.conector(id);
@@ -191,13 +267,20 @@ class Bancos {
         }
         this.rodando.add(chave);
         try {
-            const conversa = await this.abrir(id, base, chave);
-            return await conversa.rodar(sql);
+            return await this.naFila(chave, async () => (await this.abrir(id, base, chave)).rodar(sql));
         } catch (e) {
             return explicar(e);
         } finally {
             this.rodando.delete(chave);
         }
+    }
+
+    /** Uma conversa atende um pedido por vez. */
+    naFila(chave, fazer) {
+        const pedido = (this.filas.get(chave) ?? Promise.resolve()).then(fazer);
+        const fim = pedido.catch(() => {}).then(() => this.filas.get(chave) === fim && this.filas.delete(chave));
+        this.filas.set(chave, fim);
+        return pedido;
     }
 
     abrir(id, base, chave) {
@@ -227,7 +310,16 @@ class Bancos {
     }
 }
 
+function rotinaDe(base, { esquema, nome, tipo, numero }) {
+    if (!['funcao', 'procedimento'].includes(tipo) || !/^\d*$/.test(numero)) {
+        throw new Error('Function ou procedure desconhecida.');
+    }
+    return { base, esquema, nome, tipo, numero };
+}
+
 const chaveDe = (id, base, uso) => JSON.stringify([id, base ?? '', uso]);
+/** Uma linha por coluna => um item por índice ou chave. */
+const porNome = (linhas, resto) => [...Map.groupBy(linhas, ([nome]) => nome)].map(([nome, grupo]) => ({ nome, colunas: grupo.map((l) => l[1] ?? '(expressão)'), ...resto(grupo[0], grupo) }));
 const ehSim = (valor) => ['1', 't', 'true'].includes(valor);
 const pastaExistente = (itens, id) => (itens.some((i) => i.id === id && i.tipo === 'pasta') ? id : null);
 

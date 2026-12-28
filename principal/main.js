@@ -711,6 +711,18 @@ const acoes = {
     basesDaConexao: (id) => bancos.bases(id),
     tabelasDaBase: (id, base) => bancos.tabelas(id, base),
     colunasDaTabela: (id, base, tabela) => bancos.colunas(id, base, tabela),
+    indicesDaTabela: (id, base, tabela) => bancos.indices(id, base, tabela),
+    estrangeirasDaTabela: (id, base, tabela) => bancos.estrangeiras(id, base, tabela),
+    gatilhosDaTabela: (id, base, tabela) => bancos.gatilhos(id, base, tabela),
+    scriptDaTabela: (id, base, tabela, qual) => {
+        if (!['select', 'insert', 'update', 'delete', 'create'].includes(qual)) {
+            throw new Error('Script desconhecido.');
+        }
+        return bancos.script(id, base, tabela, qual);
+    },
+    rotinasDaBase: (id, base, tipo) => bancos.rotinas(id, base, tipo === 'funcao' ? 'funcao' : 'procedimento'),
+    parametrosDaRotina: (id, base, rotina) => bancos.parametros(id, base, rotina),
+    scriptDaRotina: (id, base, rotina, qual) => bancos.scriptDaRotina(id, base, rotina, qual),
     linhasDaTabela: (id, base, tabela, pagina) => bancos.linhas(id, base, tabela, pagina),
     lerSql: (id, base) => bancos.lerSql(id, base),
     guardarSql: (id, base, texto) => bancos.guardarSql(id, base, texto),

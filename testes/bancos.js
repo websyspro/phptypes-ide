@@ -17,7 +17,7 @@ fs.mkdirSync(loja);
 fs.writeFileSync(path.join(loja, 'index.php'), '<?php\n');
 {
     const banco = new DatabaseSync(arquivo);
-    banco.exec(`CREATE TABLE livro (id INTEGER PRIMARY KEY, titulo TEXT NOT NULL, nota REAL); CREATE TABLE vazia (x); CREATE VIEW bons AS SELECT * FROM livro WHERE nota > 4;
+    banco.exec(`CREATE TABLE livro (id INTEGER PRIMARY KEY, titulo TEXT NOT NULL, nota REAL); CREATE TABLE vazia (x); CREATE TABLE item (id INTEGER PRIMARY KEY, livro_id INTEGER REFERENCES livro, codigo TEXT UNIQUE); CREATE INDEX item_livro ON item (livro_id, codigo); CREATE TRIGGER item_novo AFTER INSERT ON item BEGIN SELECT 1; END; CREATE VIEW bons AS SELECT * FROM livro WHERE nota > 4;
         WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM n WHERE x < 450) INSERT INTO livro SELECT x, 'Livro ' || x || ' <b>', CASE WHEN x % 2 THEN 4.5 END FROM n`);
     banco.close();
 }
@@ -114,12 +114,35 @@ async function testar(tela) {
 
     // Árvore
     await js(`${no('loja.sqlite')}.click()`);
-    await ate('tabelas e visões', `Boolean(${no('livro')} && ${no('bons')} && ${no('vazia')})`);
+    await ate('tabelas', `Boolean(${no('livro')} && ${no('vazia')}) && !${no('bons')} && ${no('Tabelas')}.innerText.endsWith('3') && !${no('Funções')}`);
+    await js(`${no('Visões')}.click()`);
+    await ate('visões', `Boolean(${no('bons')})`);
     await js(`${no('livro')}.querySelector('i').click()`);
+    await ate('agrupa', "[...document.querySelectorAll('.no-do-banco span')].map((s) => s.textContent).join('|').includes('livro|Campos|Índices|Chaves estrangeiras|Gatilhos|Scripts SQL|vazia|Visões|bons')");
+    await js(`${no('Campos')}.click()`);
     await ate('colunas', `${no('titulo')}?.innerText.includes('text') && ${no('nota')}?.innerText.includes('real ?')`);
     await js(`{ const [de, para] = [${no('loja.sqlite')}, ${no('Clientes')}]; const d = new DataTransfer(); de.dispatchEvent(new DragEvent('dragstart', { dataTransfer: d })); para.dispatchEvent(new DragEvent('drop', { dataTransfer: d, bubbles: true, cancelable: true })); }`);
     await ate('arrasta para a pasta', "conexaoDe(conexoes.find((c) => c.nome === 'loja.sqlite').dentro)?.nome === 'Clientes'");
     await assert.rejects(js("ponte.moverConexao(conexoes.find((c) => c.nome === 'Clientes').id, conexoes.find((c) => c.nome === 'Loja do Centro').id)"), /dentro dela mesma/);
+
+    // Grupos e scripts
+    await js(`${no('livro')}.querySelector('i').click(); ${no('item')}.querySelector('i').click()`);
+    for (const grupo of ['Índices', 'Chaves estrangeiras', 'Gatilhos', 'Scripts SQL']) {
+        await js(`${no(grupo)}.click()`);
+    }
+    await ate('índices', `${no('item_livro')}?.innerText.includes('livro_id, codigo') && document.querySelector('#bancos-lista').innerText.includes('codigo · único')`);
+    await ate('chaves estrangeiras e gatilhos', `${no('livro_id → livro')}?.innerText.endsWith('id') && Boolean(${no('item_novo')})`);
+    await js(`${no('UPDATE')}.click()`);
+    await ate('abre o script', "editorDoSql?.getValue().replaceAll('\\r', '') === 'UPDATE main.\"item\"\\nSET \"livro_id\" = :livro_id,\\n    \"codigo\" = :codigo\\nWHERE \"id\" = :id;' && $('sql-rodar').textContent === 'Executar seleção'");
+    await foto('103-grupos');
+    await js(`${no('SELECT')}.click()`);
+    await ate('sem apagar o que estava escrito', "editorDoSql.getValue().startsWith('UPDATE') && selecaoDoSql().startsWith('SELECT') && selecaoDoSql().endsWith('LIMIT 100;')");
+    await js("$('sql-rodar').click()");
+    await ate('e executa só ele', "$('sql-resultado').innerText.includes('0 linhas') && $('sql-resultado').innerText.includes('livro_id')");
+    await js("editorDoSql.setValue('')");
+    await js(`${no('CREATE')}.click()`);
+    await ate('o CREATE traz os índices', "/^CREATE TABLE item[^]*CREATE INDEX item_livro[^]*;$/.test(editorDoSql.getValue())");
+    await js(`${no('item')}.querySelector('i').click()`);
 
     // Dados
     await js(`${no('livro')}.click()`);
@@ -162,6 +185,35 @@ async function testar(tela) {
     await js("document.querySelector('.aba.ativa .fechar').click()");
     await menu('loja.sqlite', 'Abrir SQL');
     await ate('o SQL fica guardado', "editorDoSql.getValue() === 'SELECT 7 AS sete'");
+
+    // Functions e procedures: o SQLite não tem, então aqui o banco é de mentira
+    const { Bancos } = require('../principal/bancos');
+    const verdade = Object.fromEntries(['bases', 'tabelas', 'rotinas', 'parametros', 'scriptDaRotina'].map((n) => [n, Bancos.prototype[n]]));
+    Object.assign(Bancos.prototype, {
+        bases: async () => ['loja'], tabelas: async () => [],
+        rotinas: async (id, b, tipo) => (tipo === 'funcao' ? [{ esquema: 'dbo', nome: 'somar', tipo, numero: '0', detalhe: '' }] : []),
+        parametros: async () => [{ nome: '', tipo: 'INT', modo: 'RETORNO' }, { nome: '@a', tipo: 'INT', modo: 'IN' }],
+        scriptDaRotina: async (id, b, r, qual) => `-- ${qual} ${r.nome}`,
+    });
+    await menu('Servidor', 'Atualizar');
+    await js(`${no('Servidor')}.getAttribute('aria-expanded') === 'true' || ${no('Servidor')}.click()`);
+    await ate('o banco', `Boolean(${no('loja')})`);
+    await js(`${no('loja')}.click()`);
+    await ate('os quatro grupos', "[...document.querySelectorAll('.no-do-banco span')].map((s) => s.textContent).join('|').includes('loja|Tabelas|Visões|Funções|Procedures')");
+    await js(`${no('Procedures')}.click(); ${no('Funções')}.click()`);
+    await ate('a function', `Boolean(${no('somar')})`);
+    await js(`${no('somar')}.querySelector('i').click()`);
+    await ate('os parâmetros', `${no('Retorna')}?.innerText.endsWith('int') && Boolean(${no('@a')})`);
+    await js(`${no('somar')}.click()`);
+    await ate('abre o código', "selecaoDoSql() === '-- codigo somar'");
+    await foto('104-functions');
+    await menu('somar', 'Script para executar');
+    await ate('e o script para executar', "selecaoDoSql() === '-- chamada somar' && editorDoSql.getValue().startsWith('-- codigo')");
+    await menu('loja', 'Atualizar');
+    await ate('atualiza o banco', `!${no('somar')} && Boolean(${no('Funções')})`);
+    Object.assign(Bancos.prototype, verdade);
+    await menu('loja.sqlite', 'Abrir SQL');
+    await ate('volta ao SQL do arquivo', "$('sql-onde').textContent === 'loja.sqlite'");
 
     // Docker do projeto e excluir
     const { textoDoCompose } = require('../principal/docker');
