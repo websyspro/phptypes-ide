@@ -98,4 +98,4 @@ function rodar(programa, argumentos, entrada, ambiente = {}) {
     });
 }
 
-module.exports = { GitHub, repositorioDe };
+module.exports = { GitHub, repositorioDe, rodar };

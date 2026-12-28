@@ -1,7 +1,7 @@
 'use strict';
 /* global ponte, $, criar, tentar, recado, editor, projeto, projetos, donoDe, noProjeto, tirarProjeto, adicionarPasta, variosProjetos, reverter, abrirConteudo, mostrarFerramenta, ativo, abertos, salvar, estaSujo, fecharArquivo, abrirPasta, novoItem,
    abrirNovo, rodar, abrirPesquisa, abrirComposer, abrirVersoes, mostrarPainel, recolherPainel, esconderLateral, mudarLetra, nomeDe, abrirPublicar, abrirPublicarSite, medidas, mostrarGerados, mostrarMinimapa,
-   renomear, excluir, ehDaCopia, gerarPhp, gerarDist, abrirArquivo, abrirConfiguracoes, abaNaFrente, comentarLinha, fecharFicha, rodarScript, comandoDoComposer, icone, mostrarNaArvore, monaco, ehTphp */
+   renomear, excluir, ehDaCopia, gerarPhp, gerarDist, abrirArquivo, abrirConfiguracoes, abaNaFrente, comentarLinha, abrirGit, fecharFicha, rodarScript, comandoDoComposer, icone, mostrarNaArvore, monaco, ehTphp */
 
 const comProjeto = () => projeto !== null;
 const FORMATA = /\.(html?|css|scss|less|js|mjs|cjs|ts|json)$/i;
@@ -69,6 +69,7 @@ const MENUS = {
         ['Pacotes do Composer', () => abrirComposer(true), '', comProjeto],
         null,
         ['Arquivos', () => mostrarFerramenta('arquivos'), 'Ctrl+Shift+E', comProjeto],
+        ['Git', () => abrirGit(), 'Ctrl+Shift+G', comProjeto],
         ['Problemas', () => mostrarPainel('problemas'), '', comProjeto],
         ['Saída', () => mostrarPainel('saida'), '', comProjeto],
         null,

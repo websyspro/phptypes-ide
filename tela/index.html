@@ -52,6 +52,7 @@
   <nav id="ferramentas" aria-label="Ferramentas">
     <button data-ferramenta="arquivos" title="Arquivos (Ctrl+Shift+E)" aria-label="Arquivos" aria-pressed="true"><span data-icone="arquivos"></span></button>
     <button data-ferramenta="conteudo" title="Pesquisar nos arquivos (Ctrl+Shift+F)" aria-label="Pesquisar nos arquivos" aria-pressed="false"><span data-icone="lupa"></span></button>
+    <button data-ferramenta="git" title="Git (Ctrl+Shift+G)" aria-label="Git" aria-pressed="false"><span data-icone="git"></span></button>
   </nav>
   <aside id="lateral">
    <section id="arquivos">
@@ -82,6 +83,23 @@
     <p id="conteudo-resumo" role="status"></p>
     <div id="conteudo-achados"></div>
    </section>
+   <section id="git" hidden>
+    <div class="titulo">
+      <span>Git</span>
+      <button id="git-atualizar" class="icone" title="Atualizar" aria-label="Atualizar"><span data-icone="recarregar"></span></button>
+    </div>
+    <p id="git-projeto"><b></b><span id="git-ramo" title="Ramo atual"></span></p>
+    <p id="git-recado" role="status"></p>
+    <form id="git-commit">
+      <textarea id="git-mensagem" rows="3" placeholder="O que mudou?" aria-label="Mensagem do commit" title="Ctrl+Enter faz o commit"></textarea>
+      <div>
+        <button id="git-fazer" class="botao principal">Commit</button>
+        <button id="git-enviar" type="button" class="botao">Enviar</button>
+      </div>
+    </form>
+    <div id="git-lista"></div>
+    <div id="git-conta"><span data-icone="conta"></span><span></span><button class="botao link">Trocar</button></div>
+   </section>
   </aside>
   <div id="divisor"></div>
   <section id="centro">
@@ -97,6 +115,15 @@
           <dt>Mostrar ou esconder o painel</dt><dd><kbd>Ctrl</kbd><kbd>J</kbd></dd>
         </dl>
       </div>
+      <section id="mudanca" aria-label="Antes e agora" hidden>
+        <header>
+          <span id="mudanca-nome"></span>
+          <button id="mudanca-abrir" class="botao">Abrir arquivo</button>
+          <button id="mudanca-desfazer" class="botao">Desfazer mudança</button>
+        </header>
+        <div class="lados" aria-hidden="true"><span>Antes</span><span>Agora</span></div>
+        <div id="comparador"></div>
+      </section>
       <section id="composer" aria-label="Pacotes do Composer" hidden>
         <form id="procura">
           <input id="busca" type="search" placeholder="Procurar pacotes, como monolog" aria-label="Procurar pacotes" spellcheck="false" autocomplete="off">
@@ -312,6 +339,7 @@
 <script src="app.js"></script>
 <script src="projetos.js"></script>
 <script src="conteudo.js"></script>
+<script src="git.js"></script>
 <script src="composer.js"></script>
 <script src="novo.js"></script>
 <script src="publicar.js"></script>

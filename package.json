@@ -21,7 +21,8 @@
     "test:navegador": "electron testes/navegador.js",
     "test:web": "electron testes/web.js",
     "test:tipos": "electron testes/tipos.js",
-    "test:atalhos": "electron testes/atalhos.js"
+    "test:atalhos": "electron testes/atalhos.js",
+    "test:git": "electron testes/git.js"
   },
   "dependencies": {
     "monaco-editor": "^0.52.2",

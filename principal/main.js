@@ -15,6 +15,7 @@ const { Publicador, acharGit } = require('./publicar');
 const { gerarDist } = require('./dist');
 const { Sites } = require('./site');
 const { GitHub, repositorioDe } = require('./github');
+const { Git } = require('./git');
 const { ARQUIVO: ARQUIVO_DO_ACTIONS } = require('./actions');
 const { espelhoDe, geradoDe, ehCompilado } = require('./espelho');
 const { compilar, preparar, responde } = require('./execucao');
@@ -66,6 +67,7 @@ const composer = new Composer(
     (texto) => avisar('saida', { pasta: donoDoComposer, texto }),
 );
 const publicador = new Publicador(composer, (...a) => net.fetch(...a), (texto) => avisar('saida', { pasta: donoDoComposer, texto }), (texto) => avisar('etapa', texto));
+const git = new Git(publicador, (pasta, texto) => avisar('saida', { pasta, texto }));
 
 app.whenReady().then(() => {
     Menu.setApplicationMenu(null);
@@ -236,6 +238,35 @@ async function mudarPacotes(mudar, p = doProjeto()) {
             await Promise.all([p.reiniciarTphp(), p.execucao.mudouVendor()]);
         }
     }
+}
+
+/** Um commit ou envio por vez, e nunca no meio de uma publicação. */
+async function usarGit(qual, fazer) {
+    const { pasta } = doProjeto(qual);
+    if (publicacao || composer.mudanca) {
+        throw new Error('Espere terminar o que está em andamento.');
+    }
+    donoDoComposer = pasta;
+    publicacao = fazer(pasta);
+    try {
+        return await publicacao;
+    } finally {
+        publicacao = null;
+    }
+}
+
+async function confirmarDesfazer(nome, tipo) {
+    const { response } = await dialog.showMessageBox(janela, {
+        type: 'warning',
+        message: tipo === 'novo' ? `Excluir ${path.posix.basename(nome)}?` : `Desfazer as mudanças em ${path.posix.basename(nome)}?`,
+        detail: tipo === 'novo' ? 'O arquivo é novo e ainda não está em nenhum commit. Dá para recuperar pela Lixeira.'
+            : 'O arquivo volta a ser como no último commit. As mudanças feitas depois dele não dão para recuperar.',
+        buttons: [tipo === 'novo' ? 'Excluir' : 'Desfazer', 'Cancelar'],
+        defaultId: 1,
+        cancelId: 1,
+        noLink: true,
+    });
+    return response === 0;
 }
 
 /** @param {string} pasta sem ela, vale o projeto em que a pessoa está */
@@ -626,6 +657,27 @@ const acoes = {
         }
     },
     copiarDoSite: (nome, qual) => copiar(sites.valorDe(doProjeto(qual).pasta, nome), ['SSH_PRIVATE_KEY', 'ENV_FILE'].includes(nome)),
+    estadoDoGit: (pasta) => git.estado(doProjeto(pasta).pasta),
+    compararNoGit: (pasta, nome) => {
+        const { arquivos } = doProjeto(pasta);
+        return git.comparar(pasta, nome, (caminho) => arquivos.ler(caminho));
+    },
+    fazerCommit: (pasta, mensagem, nomes) => usarGit(pasta, () => git.commit(pasta, mensagem, nomes)),
+    enviarAoGit: (pasta) => usarGit(pasta, () => git.enviar(pasta)),
+    /** @returns {Promise<boolean>} false se a pessoa desistiu */
+    desfazerNoGit: (pasta, nome) => usarGit(pasta, async () => {
+        const { tipo } = await git.conferido(pasta, nome);
+        if (!await confirmarDesfazer(nome, tipo)) {
+            return false;
+        }
+        await git.desfazer(pasta, nome);
+        tipo === 'novo' && await shell.trashItem(path.join(pasta, nome));
+        return true;
+    }),
+    contaDoGit: (pasta) => git.conta(doProjeto(pasta).pasta),
+    contasDoGit: (pasta) => git.contas(doProjeto(pasta).pasta),
+    usarContaDoGit: (pasta, conta) => usarGit(pasta, () => git.usarConta(pasta, conta)),
+    entrarNoGitHub: () => git.entrar(),
     pacotes: () => composer.pacotes(doProjeto().pasta),
     novidadesDosPacotes: () => composer.novidades(phpDaPagina(doProjeto().pasta), doProjeto().pasta),
     procurarPacotes: (texto) => composer.procurar(phpDaPagina(doProjeto().pasta), doProjeto().pasta, texto),

@@ -1,5 +1,5 @@
 'use strict';
-/* global noEditor, itensDoArquivo, itensDoCaminho, menuDaAba, menuDoEditor, icone, selo, ponte, monaco, require, abrirComposer, ligarComposer, abrirNovo, ligarNovo,
+/* global abrirGit, atualizarGit, ligarGit, mudanca, mostrarMudanca, fecharMudanca, nomeDaMudanca, noEditor, itensDoArquivo, itensDoCaminho, menuDaAba, menuDoEditor, icone, selo, ponte, monaco, require, abrirComposer, ligarComposer, abrirNovo, ligarNovo,
    abrirPesquisa, ligarPesquisa, ligarMenus, salvarTudo, menuAberto, ligarPublicar, abrirMenuEm, ficha, criando, nomeDaFicha, fichaNaFrente, mostrarFicha, podeFecharFicha, fecharFicha, pacote, pacoteNaFrente, nomeDoPacote, mostrarPacote, podeFecharPacote, fecharPacote, site, siteMudou, siteNaFrente, nomeDoSite, mostrarSite, podeFecharSite, fecharSite, ligarSite, ligarNavegador, medirNavegador, ligarWeb, acompanharWeb, mudouWeb,
    mudancasDaFicha, atualizarFicha, abaDosPacotes, fecharComposer, projetos, projeto, usarProjeto, donoDe, variosProjetos, mostrarServidores, mostrarSaida, guardarErros,
    reabrirNoTphp, tirarProjeto, noProjeto, mostrarEscolhaDaSaida, abrirPasta, comecar, ligarProjetos, ligarConteudo, abrirConteudo, mostrarFerramenta, desenharFerramentas, refazerBusca, abrirConfiguracoes, ligarDicas, refazerReferencias */
@@ -606,8 +606,9 @@ function desenharAbas() {
     marcar();
 }
 
-/** As que não são arquivos: os pacotes do Composer, Novo projeto ou Configurações do projeto, Publicar projeto e Publicar pacote. Ficam depois dos arquivos. */
+/** As que não são arquivos: o antes e agora do Git, os pacotes do Composer, Novo projeto ou Configurações do projeto, Publicar projeto e Publicar pacote. Ficam depois dos arquivos. */
 const abasDaIde = () => [
+    ...(mudanca ? [{ id: 'mudanca', nome: nomeDaMudanca(), desenho: 'git', mostrar: () => mostrarMudanca(true), fechar: fecharMudanca }] : []),
     ...(abaDosPacotes ? [{ id: 'composer', nome: 'Pacotes do Composer', desenho: 'pacote', mostrar: () => abrirComposer(true), fechar: fecharComposer }] : []),
     ...(ficha ? [{ id: 'ficha', nome: nomeDaFicha(), desenho: ficha.novo ? 'mais' : 'ajustes', mostrar: () => mostrarFicha(true), fechar: fecharFicha,
         suja: !ficha.novo && ficha.antes !== undefined && Object.keys(mudancasDaFicha()).length > 0 }] : []),
@@ -615,7 +616,7 @@ const abasDaIde = () => [
     ...(pacote ? [{ id: 'publicar', nome: nomeDoPacote(), desenho: 'publicar', mostrar: () => mostrarPacote(true), fechar: fecharPacote }] : []),
 ];
 
-const PAGINAS = ['composer', 'ficha', 'site', 'publicar'];
+const PAGINAS = ['mudanca', 'composer', 'ficha', 'site', 'publicar'];
 
 /** @returns {?string} o id de uma aba da IDE, o caminho de um arquivo ou null */
 const abaNaFrente = () => PAGINAS.find((id) => !$(id).hidden) ?? ativo;
@@ -701,6 +702,7 @@ const reverter = async (aberto) => usarDoDisco(aberto, await ponte.ler(aberto.ca
 
 async function mudouNoDisco(mudancas) {
     refazerBusca();
+    atualizarGit();
     refazerReferencias();
     mudouWeb(mudancas);
     if (mudancas.some((m) => m.estrutura) && !$('arvore').querySelector('input')) {
@@ -1097,6 +1099,10 @@ function prepararEditor(php, html, ...modos) {
             'editorSuggestWidget.border': '#3a404d',
             ...Object.fromEntries([1, 2, 3, 4, 5, 6].map((n) => [`editorBracketHighlight.foreground${n}`, '#9aa3b2'])),
             'editorError.foreground': '#f0787a',
+            'diffEditor.insertedLineBackground': '#5cc99526',
+            'diffEditor.insertedTextBackground': '#5cc99540',
+            'diffEditor.removedLineBackground': '#f0787a26',
+            'diffEditor.removedTextBackground': '#f0787a40',
         },
     });
     editor = monaco.editor.create($('editor'), {
@@ -1172,6 +1178,7 @@ const ATALHOS = {
     'ctrl+shift+e': () => projeto && mostrarFerramenta('arquivos'),
     'ctrl+shift+f': () => abrirConteudo(),
     'ctrl+shift+h': () => abrirConteudo(true),
+    'ctrl+shift+g': () => abrirGit(),
     'ctrl+b': () => projeto && esconderLateral(),
     'ctrl+=': () => mudarLetra(1),
     'ctrl+shift++': () => mudarLetra(1),
@@ -1214,6 +1221,7 @@ function ligarTela() {
 
     ligarProjetos();
     ligarConteudo();
+    ligarGit();
     ligarComposer();
     ligarNovo();
     ligarPublicar();

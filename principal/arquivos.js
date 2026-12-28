@@ -272,4 +272,4 @@ function conferirNome(nome) {
     }
 }
 
-module.exports = { Arquivos };
+module.exports = { Arquivos, decodificar };

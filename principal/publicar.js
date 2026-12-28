@@ -276,11 +276,11 @@ class Publicador {
         return dados ? { fonte: dados.packages?.[nome]?.[0]?.source?.url ?? null } : undefined;
     }
 
-    async git(pasta, argumentos, aceitarErro = false, ambiente = {}) {
+    async git(pasta, argumentos, aceitarErro = false, ambiente = {}, encoding = 'utf8') {
         const resultado = await new Promise((resolve) => {
             // Caminho completo e -C: um git.exe posto dentro do projeto nunca é executado.
             execFile(acharGit(), ['-c', 'core.fsmonitor=false', '-c', 'core.quotepath=false', '-C', pasta, ...argumentos], {
-                cwd: os.tmpdir(), windowsHide: true, timeout: LIMITE, maxBuffer: 50_000_000,
+                cwd: os.tmpdir(), windowsHide: true, timeout: LIMITE, maxBuffer: 50_000_000, encoding,
                 env: { ...process.env, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C', LANGUAGE: 'en', ...ambiente },
             }, (erro, saida, erros) => resolve({ codigo: erro ? 1 : 0, saida, texto: saida + erros }));
         });
@@ -381,7 +381,7 @@ function explicarGit(texto) {
     const casos = [
         [/Please tell me who you are|unable to auto-detect email/, 'O Git ainda não sabe quem você é. No terminal: git config --global user.name "Seu nome" e git config --global user.email "seu@email"'],
         [/dubious ownership/, 'O Git não confia nesta pasta, porque ela é de outro usuário do Windows. Veja no terminal, com git status, como liberar.'],
-        [/non-fast-forward|fetch first|\[rejected\]/, 'O repositório tem mudanças que não estão aqui. No terminal: git pull. Depois publique de novo.'],
+        [/non-fast-forward|fetch first|\[rejected\]/, 'O repositório tem mudanças que não estão aqui. No terminal: git pull. Depois tente de novo.'],
         [/Repository not found|does not appear to be a git repository|not found/i, 'O repositório não foi encontrado, ou a sua conta não tem acesso a ele.'],
         [/Authentication failed|could not read Username|Permission denied|403/i, 'O repositório recusou a sua conta. Entre com uma conta que possa enviar para ele.'],
         [/Could not resolve host|unable to access|Connection (?:timed out|refused)/i, 'Não consegui chegar ao repositório. Confira a internet.'],
@@ -389,4 +389,4 @@ function explicarGit(texto) {
     return casos.find(([padrao]) => padrao.test(texto))?.[1] ?? 'O Git não conseguiu terminar. Veja os detalhes em Saída.';
 }
 
-module.exports = { Publicador, acharGit, REPOSITORIO };
+module.exports = { Publicador, acharGit, explicarGit, semSenha, REPOSITORIO, SEGREDO };

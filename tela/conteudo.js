@@ -1,8 +1,8 @@
 'use strict';
 /* global ponte, $, criar, tentar, selo, abertos, estaSujo, editor, projeto, projetos, variosProjetos, abrirArquivo, medidas, esconderLateral, icone,
-   recado, salvar, aplicarTrocas */
+   recado, salvar, aplicarTrocas, abrirGit */
 
-/** O que aparece ao lado do editor: 'arquivos' ou 'conteudo'. */
+/** O que aparece ao lado do editor: 'arquivos', 'conteudo' ou 'git'. */
 let ferramenta = 'arquivos';
 let resultado = null; // { arquivos, total, faltaram }, ou null sem busca
 /** Arquivos com os resultados recolhidos. */
@@ -33,6 +33,8 @@ function apertarFerramenta(qual) {
         esconderLateral(true);
     } else if (qual === 'conteudo') {
         abrirConteudo();
+    } else if (qual === 'git') {
+        abrirGit();
     } else {
         mostrarFerramenta(qual);
     }

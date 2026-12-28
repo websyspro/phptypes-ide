@@ -1,7 +1,7 @@
 'use strict';
 /* global ponte, $, criar, tentar, recado, icone, abertos, ativo, editor, selecionada:writable, expandidas, errosDoF5:writable, dentroDe, nomeDe, pastaDe, estaSujo, ehTphp,
    avisarAbertura, ativar, descartar, resolverSujos, desenharArvore, desenharAbas, mostrarProblemas, mostrarPainel, mostrarPhp, rodar, comandoRodando,
-   ficha, fichaNaFrente, podeFecharFicha, tirarFicha, mostrarFicha, site, podeFecharSite, tirarSite, tirarNavegador, pacote, podeFecharPacote, tirarPacote, fecharComposer, abaNaFrente, atualizarPainel, refazerBusca */
+   ficha, fichaNaFrente, podeFecharFicha, tirarFicha, mostrarFicha, site, podeFecharSite, tirarSite, tirarNavegador, pacote, podeFecharPacote, tirarPacote, fecharComposer, abaNaFrente, atualizarPainel, refazerBusca, atualizarGit */
 
 /** pasta => { pasta, nome, servidor, rodando, scripts, saida }, na ordem da lista. servidor: o endereço, se está ligado */
 const projetos = new Map();
@@ -160,6 +160,7 @@ function mostrarProjeto() {
     mostrarServidores();
     desenharSaida();
     refazerBusca();
+    atualizarGit(0);
 }
 
 /** O tphp do projeto é novo, e precisa saber dos arquivos abertos. */

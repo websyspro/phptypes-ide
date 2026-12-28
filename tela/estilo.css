@@ -365,3 +365,46 @@ kbd { font: inherit; }
   #barra > .botao:not(#rodar), #versao { padding: 0 8px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+#git-projeto { display: flex; align-items: center; gap: 8px; flex: none; margin: 0 14px 8px; }
+#git-projeto b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#git-ramo { margin-left: auto; color: var(--fraco); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#git-recado { flex: none; margin: 0 14px 8px; color: var(--amarelo); overflow-wrap: anywhere; user-select: text; }
+#git-recado:empty { display: none; }
+#git-commit { flex: none; margin: 0 10px 6px; }
+#git-mensagem { display: block; width: 100%; padding: 7px 9px; font: inherit; color: inherit; background: var(--fundo); border: 1px solid var(--contorno); border-radius: 6px; outline: 0; resize: vertical; min-height: 34px; max-height: 40vh; }
+#git-mensagem:focus { border-color: var(--verde); }
+#git-mensagem::placeholder { color: var(--fraco); }
+#git-commit div { display: flex; gap: 6px; margin-top: 6px; }
+#git-commit .botao { justify-content: center; }
+#git-fazer { flex: 1; }
+#git-enviar { background: var(--realce); }
+#git-enviar:hover { background: var(--contorno); }
+#git-lista { flex: 1; overflow: auto; padding-bottom: 12px; }
+#git-lista h2 { display: flex; justify-content: space-between; margin: 8px 14px 4px; color: var(--fraco); font-size: 12px; font-weight: 600; }
+#git-lista p { margin: 4px 14px; color: var(--fraco); }
+.mudado { display: flex; align-items: center; height: 26px; padding-left: 12px; }
+.mudado:hover, .outro:hover { background: var(--realce); }
+.mudado.ativo { background: #2b3a36; box-shadow: inset 2px 0 var(--verde); }
+.mudado input { flex: none; margin: 0; accent-color: var(--verde); }
+.mudado button, .outro { display: flex; align-items: center; gap: 7px; flex: 1; min-width: 0; height: 100%; padding: 0 14px 0 8px; text-align: left; white-space: nowrap; }
+.mudado span { flex: none; max-width: 65%; overflow: hidden; text-overflow: ellipsis; }
+.mudado em { flex: 1; min-width: 0; color: var(--fraco); font-size: 11px; font-style: normal; overflow: hidden; text-overflow: ellipsis; }
+.mudado b { flex: none; width: 12px; font-size: 11px; text-align: center; }
+.mudado b.novo { color: var(--verde); }
+.mudado b.mudou { color: var(--amarelo); }
+.mudado b:is(.apagado, .conflito) { color: var(--vermelho); }
+.outro { width: 100%; height: 26px; padding-left: 12px; }
+.outro .desenho { color: var(--fraco); }
+.outro span { overflow: hidden; text-overflow: ellipsis; }
+.outro small { margin-left: auto; color: var(--fraco); }
+#git-conta { display: flex; align-items: center; gap: 8px; flex: none; padding: 6px 6px 6px 14px; border-top: 1px solid var(--linha); }
+#git-conta .desenho { color: var(--fraco); }
+#git-conta span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+#mudanca { position: absolute; inset: 0; z-index: 10; display: flex; flex-direction: column; background: var(--fundo); }
+#mudanca header { display: flex; align-items: center; gap: 6px; flex: none; padding: 5px 10px 5px 16px; border-bottom: 1px solid var(--linha); }
+#mudanca header span { flex: 1; min-width: 0; color: var(--fraco); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#mudanca .lados { display: grid; grid-template-columns: 1fr 1fr; flex: none; padding: 5px 0; color: var(--fraco); font-size: 12px; }
+#mudanca .lados span { padding-left: 16px; }
+#comparador { flex: 1; min-height: 0; }
