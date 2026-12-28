@@ -1,7 +1,20 @@
 # PHPTypes
 
 IDE para PHP com tipos, em Electron. Os tipos, erros e sugestões (inclusive as do próprio PHP; em `.php`, sugestões e erros de sintaxe) vêm do `php-type-server`,
-em `../typescript_php`, o mesmo usado pela extensão do VS Code.
+da biblioteca [websyspro/phptypes](https://github.com/websyspro/phptypes), o mesmo usado pela extensão do VS Code.
+
+## Instalar
+
+No Windows, com o [Node.js](https://nodejs.org) e o [Git](https://git-scm.com):
+
+```
+git clone https://github.com/websyspro/phptypes-ide.git
+cd phptypes-ide
+npm install
+node node_modules/electron/install.js
+```
+
+O PHP pode ser baixado pela própria IDE.
 
 ## Usar
 
@@ -140,7 +153,7 @@ não saem da máquina: no zip ficam de fora e, no Git, a publicação para e avi
 - `principal/`: janela, arquivos, servidor do tphp e F5 (Node)
 - `tela/`: o que aparece na janela (HTML, CSS e o editor Monaco)
 - `modelos/`: arquivos do modelo "PHP com tipos"
-- `npm install` e depois `node node_modules/electron/install.js` baixam as dependências
+- Para mudar a biblioteca junto com a IDE, clone as duas lado a lado e rode `npm install --no-save ../phptypes`
 - `npm test` abre a IDE em um projeto temporário e usa teclado e cliques
 - `npm run test:recarga` testa o hot reload com um navegador
 - `npm run test:baixar` baixa um PHP de verdade (uns 40 MB)
