@@ -1,7 +1,7 @@
 'use strict';
 /* global ponte, $, criar, tentar, recado, icone, abertos, ativo, editor, selecionada:writable, expandidas, errosDoF5:writable, dentroDe, nomeDe, pastaDe, estaSujo, ehTphp,
    avisarAbertura, ativar, descartar, resolverSujos, desenharArvore, desenharAbas, mostrarProblemas, mostrarPainel, mostrarPhp, rodar, comandoRodando,
-   ficha, fichaNaFrente, podeFecharFicha, tirarFicha, mostrarFicha, fecharComposer, abaNaFrente, atualizarPainel, refazerBusca */
+   ficha, fichaNaFrente, podeFecharFicha, tirarFicha, mostrarFicha, site, podeFecharSite, tirarSite, tirarNavegador, pacote, podeFecharPacote, tirarPacote, fecharComposer, abaNaFrente, atualizarPainel, refazerBusca */
 
 /** pasta => { pasta, nome, servidor, rodando, scripts, saida }, na ordem da lista. servidor: o endereço, se está ligado */
 const projetos = new Map();
@@ -16,7 +16,7 @@ const donoDe = (caminho) => [...projetos.values()].find((p) => dentroDe(caminho,
 
 /** Fecha os que estão na janela e abre este. */
 async function abrirPasta(pasta) {
-    if (!await resolverSujos([...abertos.values()]) || !await podeFecharFicha() || estaLigando([...projetos.values()])) {
+    if (!await resolverSujos([...abertos.values()]) || !await podeFecharFicha() || !await podeFecharSite() || !podeFecharPacote() || estaLigando([...projetos.values()])) {
         return;
     }
     const novo = await ponte.abrirPasta(pasta);
@@ -29,6 +29,8 @@ async function abrirPasta(pasta) {
     errosDoF5 = [];
     fecharComposer();
     entrar(novo);
+    tirarSite();
+    tirarPacote();
     tirarFicha();
     mostrarProblemas();
     await Promise.all([desenharArvore(), mostrarPhp(true)]);
@@ -62,7 +64,9 @@ function entrar({ pasta, nome }) {
 async function tirarProjeto(p) {
     const dele = [...abertos.values()].filter((a) => dentroDe(a.caminho, p.pasta));
     const comFicha = ficha !== null && ficha.pasta === p.pasta;
-    if (estaLigando([p]) || !await resolverSujos(dele) || (comFicha && !await podeFecharFicha())) {
+    const comSite = site !== null && site.pasta === p.pasta;
+    const comPacote = pacote !== null && pacote.pasta === p.pasta;
+    if (estaLigando([p]) || !await resolverSujos(dele) || (comFicha && !await podeFecharFicha()) || (comSite && !await podeFecharSite()) || (comPacote && !podeFecharPacote())) {
         return;
     }
     await ponte.tirarProjeto(p.pasta);
@@ -83,6 +87,8 @@ async function tirarProjeto(p) {
         fecharComposer();
         await desenharRecentes();
     }
+    comSite && tirarSite();
+    comPacote && tirarPacote();
     comFicha ? tirarFicha() : mostrarFicha(fichaNaFrente());
     mostrarProblemas();
     await desenharArvore();
@@ -198,7 +204,7 @@ function controlesDoServidor(p) {
     };
     return criar('div', { className: 'do-servidor' }, ...(p.servidor === null
         ? [botao('ligar', `Rodar ${p.nome}`, () => rodar(false, p), icone('rodar'))]
-        : [botao('porta', `Abrir ${p.nome} no navegador`, () => ponte.abrirNoNavegador(p.pasta), p.servidor.split(':').pop()),
+        : [botao('porta', `Mostrar ${p.nome}`, () => ponte.mostrarPagina(p.pasta), p.servidor.split(':').pop()),
             botao('desligar', `Parar o servidor de ${p.nome}`, () => ponte.parar(p.pasta), icone('parar'))]));
 }
 
@@ -208,6 +214,7 @@ function mudouServidor({ pasta, endereco }) {
         p.servidor = endereco;
         mostrarServidores();
     }
+    endereco === null && tirarNavegador(pasta); // também o de um projeto que já saiu da janela
 }
 
 /** No rodapé, os de todos os projetos: clicar para. */
@@ -282,7 +289,7 @@ const mostrarEscolhaDaSaida = () => { $('saida-de').hidden = !variosProjetos() |
 function ligarProjetos() {
     $('adicionar-pasta').onclick = () => tentar(() => adicionarPasta());
     $('saida-de').onchange = () => mostrarSaida(projetos.get($('saida-de').value));
-    $('endereco').onclick = () => tentar(() => ponte.abrirNoNavegador());
+    $('endereco').onclick = () => tentar(() => ponte.mostrarPagina());
     $('rodar').onclick = () => (projeto.servidor === null ? rodar() : tentar(() => ponte.parar()));
     ponte.ao('saida', escrever);
     ponte.ao('scripts', mostrarScripts);

@@ -76,7 +76,7 @@ async function criarProjeto(pedido, { composer, php, git, etapa }) {
             ...escolhido.composer,
             autoload: { 'psr-4': { [`${namespace}\\`]: 'src/' } },
         });
-        fs.writeFileSync(path.join(pasta, '.gitignore'), '/vendor/\n.env\n');
+        fs.writeFileSync(path.join(pasta, '.gitignore'), '/vendor/\n.env\n.env.*\n!.env.example\n');
         gravarTphpJson(pasta, { servidor: { ...servidor, ...(ehSite && { pasta: 'public' }) } });
         etapa('Preparando o Composer…');
         terminou = await composer.mudar(php.caminho, pasta, ['install']);

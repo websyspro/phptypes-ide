@@ -1,5 +1,5 @@
 'use strict';
-/* global ponte, $, criar, tentar, recado, projeto, projetos, variosProjetos, usarProjeto, voltarAoArquivo, adicionarPasta, ativo, editor, abertos, estaSujo, salvar, nomeDe, juntar, abrirPasta, abrirArquivo, abrirComposer,
+/* global ponte, $, criar, tentar, recado, projeto, projetos, variosProjetos, usarProjeto, voltarAoArquivo, adicionarPasta, ativo, editor, abertos, estaSujo, salvar, nomeDe, juntar, abrirPasta, abrirArquivo, deixarSo,
    desenharAbas, usarPhp */
 
 /** A aba de Novo projeto ou de Configurações do projeto: { novo, pasta, antes }. pasta: a do projeto; antes: os valores que ela trouxe ao abrir. */
@@ -87,7 +87,7 @@ async function abrirFicha(novo, valores) {
 /** Mostra a ficha por cima do editor, ou volta para ele. A aba dela continua. */
 function mostrarFicha(mostrar) {
     if (mostrar) {
-        abrirComposer(false);
+        deixarSo('ficha');
         ficha.novo || usarProjeto(projetos.get(ficha.pasta));
     }
     $('ficha').hidden = !mostrar;

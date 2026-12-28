@@ -3,7 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const { fileURLToPath, pathToFileURL } = require('url');
-const { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol, shell } = require('electron');
+const { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, net, protocol, safeStorage, shell } = require('electron');
 const { ProjetoAberto } = require('./aberto');
 const { Composer, COMANDOS } = require('./composer');
 const { lerComposer } = require('./composer-json');
@@ -13,8 +13,12 @@ const { Preferencias } = require('./preferencias');
 const { temTipos, lerProjeto, gravarProjeto, portaDe } = require('./projeto');
 const { Publicador, acharGit } = require('./publicar');
 const { gerarDist } = require('./dist');
+const { Sites } = require('./site');
+const { GitHub, repositorioDe } = require('./github');
+const { ARQUIVO: ARQUIVO_DO_ACTIONS } = require('./actions');
 const { espelhoDe, geradoDe } = require('./espelho');
 const { compilar, preparar, responde } = require('./execucao');
+const { protegerNavegador } = require('./navegador');
 const { Versoes } = require('./versoes');
 
 const RAIZ = path.join(__dirname, '..');
@@ -25,8 +29,6 @@ const ORIGENS = {
 const FUNDO = '#15171c';
 /** Os botões de minimizar, maximizar e fechar são do Windows e ficam por cima da página. */
 const BOTOES = { color: '#1b1e25', symbolColor: '#c9ced8', height: 43 };
-/** As mesmas cores sob o fundo escuro (60% de preto) de uma janela de diálogo. */
-const BOTOES_ESCUROS = { color: '#0b0c0f', symbolColor: '#505256', height: 43 };
 
 if (process.env.PHPTYPES_DADOS) {
     app.setPath('userData', process.env.PHPTYPES_DADOS); // os testes não mexem nas preferências reais
@@ -52,6 +54,7 @@ const avisar = (canal, dados) => {
     }
 };
 const preferencias = new Preferencias(() => path.join(app.getPath('userData'), 'preferencias.json'));
+const sites = new Sites(() => path.join(app.getPath('userData'), 'sites.json'), safeStorage);
 /** Na pasta local do usuário: são arquivos grandes, que não devem ir para outras máquinas da rede. */
 const PASTA_LOCAL = process.env.PHPTYPES_DADOS ?? path.join(process.env.LOCALAPPDATA ?? app.getPath('userData'), 'PHPTypes');
 const PASTA_PHPS = path.join(PASTA_LOCAL, 'php');
@@ -98,8 +101,9 @@ function criarJanela() {
         title: 'PHPTypes',
         titleBarStyle: 'hidden',
         titleBarOverlay: BOTOES,
-        webPreferences: { preload: path.join(__dirname, 'preload.js'), sandbox: true, contextIsolation: true },
+        webPreferences: { preload: path.join(__dirname, 'preload.js'), sandbox: true, contextIsolation: true, webviewTag: true },
     });
+    protegerNavegador(janela, (tecla) => avisar('tecla', tecla));
     janela.loadURL('ide://app/index.html');
 
     // A janela só mostra a própria IDE; links abrem no navegador.
@@ -160,6 +164,62 @@ function phpDaPagina(pasta) {
         throw new Error('Escolha um PHP para o projeto, ao lado do botão Rodar.');
     }
     return php.caminho;
+}
+
+/** Salva, grava os secrets e envia o projeto; o GitHub Actions faz o resto. */
+async function publicarSite(pasta, pedido) {
+    const { instalado, repositorio, dentroDeOutro, origem } = await publicador.situacaoDoGit(pasta);
+    const noGitHub = repositorioDe(origem);
+    if (!instalado || !repositorio || dentroDeOutro || !noGitHub) {
+        throw new Error(dentroDeOutro
+            ? 'Este projeto está dentro de outro repositório do Git. Ele precisa de um só dele.'
+            : 'O projeto precisa do Git e de um repositório no GitHub. No terminal: git init e git remote add origin com o endereço dele.');
+    }
+    const php = phps.doTphp(pasta);
+    if (!php) {
+        throw new Error('É preciso um PHP 8.1 ou mais novo. Baixe um ao lado do botão Rodar.');
+    }
+    const ramo = await publicador.ramo(pasta);
+    await sites.salvar(pasta, pedido, ramo);
+    const secrets = sites.secrets(pasta);
+    await publicador.ignorarVendor(pasta);
+    await publicador.conferirProjeto(pasta);
+    if (!await confirmarPublicacao(noGitHub, ramo, Object.keys(secrets), await publicador.mudancas(pasta))) {
+        return { cancelado: true };
+    }
+    avisar('etapa', 'Gravando os secrets no GitHub…');
+    const github = new GitHub((...a) => net.fetch(...a), acharGit(), noGitHub);
+    await github.entrar();
+    await github.gravarSecrets(php.caminho, secrets);
+    secrets.ENV_FILE && sites.lembrarEnvio(pasta);
+    if (!await publicador.enviarProjeto(pasta, ramo)) {
+        await github.publicarDeNovo(path.basename(ARQUIVO_DO_ACTIONS), ramo);
+    }
+    return { repositorio: noGitHub };
+}
+
+async function confirmarPublicacao(repositorio, ramo, secrets, mudancas) {
+    const LISTADOS = 12;
+    const arquivos = [...mudancas.slice(0, LISTADOS), ...(mudancas.length > LISTADOS ? [`e mais ${mudancas.length - LISTADOS}`] : [])];
+    const { response } = await dialog.showMessageBox(janela, {
+        type: 'question',
+        message: `Publicar em ${repositorio}?`,
+        detail: `A IDE usa o login do GitHub que já está no seu Git.\n\nSecrets: ${secrets.join(', ')}\n\n${
+            arquivos.length > 0 ? `Arquivos que mudaram e vão para o ramo ${ramo}:\n${arquivos.join('\n')}` : `Nenhum arquivo mudou no ramo ${ramo}.`}`,
+        buttons: ['Publicar', 'Cancelar'],
+        defaultId: 0,
+        cancelId: 1,
+        noLink: true,
+    });
+    return response === 0;
+}
+
+const SEGREDO_NA_COPIA = 60_000;
+
+/** Um segredo não fica esperando na área de transferência. */
+function copiar(texto, segredo) {
+    clipboard.writeText(texto);
+    segredo && setTimeout(() => clipboard.readText() === texto && clipboard.clear(), SEGREDO_NA_COPIA);
 }
 
 /** Muda os pacotes com o PHP do projeto, e o tphp relê as classes do vendor. */
@@ -402,6 +462,8 @@ const acoes = {
         projetos.forEach((p) => p.execucao.ligarRecarga(preferencias.recarga));
     },
     abrirNoNavegador: (pasta) => doProjeto(pasta).execucao.abrirNavegador(),
+    /** A página do projeto, no painel ao lado do editor. */
+    mostrarPagina: (pasta) => doProjeto(pasta).execucao.mostrarPagina(),
     phps: () => {
         const { pasta } = doProjeto();
         return { lista: preferencias.phps, atual: phps.doProjeto(pasta), temTphp: phps.doTphp(pasta) !== null };
@@ -483,12 +545,12 @@ const acoes = {
         const emDia = await composer.mudar(phpDaPagina(pasta), pasta, ['update', '--lock', '--no-install']).catch(() => false);
         return { lockAntigo: !emDia };
     },
-    situacaoDoPacote: () => {
-        const { pasta } = doProjeto();
+    situacaoDoPacote: (qual) => {
+        const { pasta } = doProjeto(qual);
         return publicador.situacao(pasta, preferencias.pastaDeZips ?? path.join(path.dirname(pasta), 'pacotes'));
     },
-    publicarPacote: async (pedido) => {
-        const { pasta } = doProjeto();
+    publicarPacote: async (pedido, qual) => {
+        const { pasta } = doProjeto(qual);
         const php = phps.doTphp(pasta);
         if (!php) {
             throw new Error('Para compilar, é preciso um PHP 8.1 ou mais novo. Baixe um ao lado do botão Rodar.');
@@ -514,6 +576,51 @@ const acoes = {
             publicacao = null;
         }
     },
+    /** O que a aba Publicar projeto mostra. */
+    lerSite: async (qual) => {
+        const { pasta } = doProjeto(qual);
+        const { origem, repositorio, dentroDeOutro = false } = await publicador.situacaoDoGit(pasta);
+        return { ...sites.ler(pasta), git: { origem, repositorio, dentroDeOutro } };
+    },
+    /** @returns {Promise<boolean>} false se a pessoa quis manter o par que já existe */
+    gerarChaves: async (qual) => {
+        const { pasta } = doProjeto(qual);
+        if (sites.ler(pasta).temChave) {
+            const { response } = await dialog.showMessageBox(janela, {
+                type: 'warning',
+                message: 'Trocar o certificado deste site?',
+                detail: 'A publicação para de funcionar até você pôr a chave pública nova na hospedagem e a privada nova no GitHub.',
+                buttons: ['Trocar', 'Cancelar'],
+                defaultId: 1,
+                cancelId: 1,
+                noLink: true,
+            });
+            if (response !== 0) {
+                return false;
+            }
+        }
+        sites.gerarChaves(pasta);
+        return true;
+    },
+    salvarSite: async (pedido, qual) => {
+        const { pasta } = doProjeto(qual);
+        return sites.salvar(pasta, pedido, await publicador.ramo(pasta));
+    },
+    /** @returns {Promise<{ cancelado?: boolean, repositorio?: string }>} */
+    publicarSite: async (pedido, qual) => {
+        const { pasta } = doProjeto(qual);
+        if (publicacao || composer.mudanca) {
+            throw new Error('Espere terminar o que está em andamento.');
+        }
+        donoDoComposer = pasta;
+        publicacao = publicarSite(pasta, pedido);
+        try {
+            return await publicacao;
+        } finally {
+            publicacao = null;
+        }
+    },
+    copiarDoSite: (nome, qual) => copiar(sites.valorDe(doProjeto(qual).pasta, nome), ['SSH_PRIVATE_KEY', 'ENV_FILE'].includes(nome)),
     pacotes: () => composer.pacotes(doProjeto().pasta),
     novidadesDosPacotes: () => composer.novidades(phpDaPagina(doProjeto().pasta), doProjeto().pasta),
     procurarPacotes: (texto) => composer.procurar(phpDaPagina(doProjeto().pasta), doProjeto().pasta, texto),
@@ -582,7 +689,6 @@ const acoes = {
         });
         return ['salvar', 'descartar', 'cancelar'][response];
     },
-    escurecerBotoes: (escuro) => janela.setTitleBarOverlay(escuro ? BOTOES_ESCUROS : BOTOES),
     fechar: async () => {
         composer.cancelar();
         await criacao?.catch(() => {}); // apaga o que ficou pela metade

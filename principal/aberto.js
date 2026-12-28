@@ -16,6 +16,7 @@ class ProjetoAberto {
         const dele = (canal, dados) => avisar(canal, {
             saida: () => ({ pasta, texto: dados }),
             servidor: () => ({ pasta, ...dados }),
+            pagina: () => ({ pasta, ...dados }),
             scripts: () => ({ pasta, ...dados }),
             'tphp-caiu': () => ({ pasta, ...dados }),
         }[canal]?.() ?? dados);

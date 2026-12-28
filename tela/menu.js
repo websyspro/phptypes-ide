@@ -1,10 +1,13 @@
 'use strict';
 /* global ponte, $, criar, tentar, recado, editor, projeto, projetos, donoDe, noProjeto, tirarProjeto, adicionarPasta, variosProjetos, reverter, abrirConteudo, mostrarFerramenta, ativo, abertos, salvar, estaSujo, fecharArquivo, abrirPasta, novoItem,
-   abrirNovo, rodar, abrirPesquisa, abrirComposer, abrirVersoes, mostrarPainel, recolherPainel, esconderLateral, mudarLetra, nomeDe, abrirPublicar, medidas, mostrarGerados, mostrarMinimapa,
-   renomear, excluir, ehDaCopia, gerarPhp, gerarDist, abrirArquivo, abrirConfiguracoes, fichaNaFrente, fecharFicha, rodarScript, comandoDoComposer, icone, mostrarNaArvore, monaco */
+   abrirNovo, rodar, abrirPesquisa, abrirComposer, abrirVersoes, mostrarPainel, recolherPainel, esconderLateral, mudarLetra, nomeDe, abrirPublicar, abrirPublicarSite, medidas, mostrarGerados, mostrarMinimapa,
+   renomear, excluir, ehDaCopia, gerarPhp, gerarDist, abrirArquivo, abrirConfiguracoes, abaNaFrente, fecharFicha, rodarScript, comandoDoComposer, icone, mostrarNaArvore, monaco */
 
 const comProjeto = () => projeto !== null;
-const comArquivo = () => ativo !== null && $('composer').hidden && !fichaNaFrente();
+const FORMATA = /\.(html?|css|scss|less|js|mjs|cjs|ts|json)$/i;
+const RENOMEIA = /\.(tphp|html?|css|scss|less|js|mjs|cjs|ts)$/i;
+const nomeDoRenomear = () => (/\.tphp$/i.test(ativo ?? '') ? 'Renomear classe' : 'Renomear nome');
+const comArquivo = () => ativo !== null && abaNaFrente() === ativo;
 const noEditor = (acao) => () => {
     editor.focus();
     editor.trigger('menu', acao);
@@ -52,7 +55,8 @@ const MENUS = {
         ['Substituir', noEditor('editor.action.startFindReplaceAction'), 'Ctrl+H', comArquivo],
         null,
         ['Comentar linha', noEditor('editor.action.commentLine'), 'Ctrl+/', comArquivo],
-        ['Renomear classe', noEditor('editor.action.rename'), 'F2', () => comArquivo() && /\.tphp$/i.test(ativo)],
+        ['Formatar documento', noEditor('editor.action.formatDocument'), 'Shift+Alt+F', () => comArquivo() && FORMATA.test(ativo), 'HTML, CSS, JavaScript e JSON'],
+        [nomeDoRenomear(), noEditor('editor.action.rename'), 'F2', () => comArquivo() && RENOMEIA.test(ativo)],
         ['Selecionar tudo', noEditor('editor.action.selectAll'), 'Ctrl+A', comArquivo],
     ],
     Exibir: () => [
@@ -84,8 +88,9 @@ const MENUS = {
             null,
             ...(comProjeto() ? await itemDosScripts(`${projeto.pasta}\\composer.json`) : []),
             ['Gerar dist', gerarDist, '', () => comTipos, comTipos || !comProjeto() ? 'Monta a pasta dist, pronta para enviar' : 'Só em projetos PHP Types: no PHP Padrão não há o que gerar'],
-            ['Publicar pacote…', abrirPublicar, '', comProjeto],
-            ['Versão do PHP…', () => abrirVersoes(true), '', comProjeto],
+            ['Publicar projeto', abrirPublicarSite, '', comProjeto, 'Prepara o GitHub para mandar o site à hospedagem a cada envio'],
+            ['Publicar pacote', abrirPublicar, '', comProjeto],
+            ['Versão do PHP', () => abrirVersoes(true), '', comProjeto],
         ];
     },
     Ajuda: () => [
@@ -168,7 +173,7 @@ async function itensDoComposer(caminho) {
         ...(daRaiz ? [
             ['Pacotes do Composer', noProjeto(p, () => abrirComposer(true))],
             ['Configurações do projeto…', noProjeto(p, abrirConfiguracoes)],
-            ['Publicar pacote…', noProjeto(p, abrirPublicar)],
+            ['Publicar pacote', noProjeto(p, abrirPublicar)],
         ] : []),
         null,
     ];
@@ -249,7 +254,8 @@ async function menuDoEditor(e) {
         ['Selecionar tudo', noEditor('editor.action.selectAll'), 'Ctrl+A'],
         null,
         ...(/\.(json|lock)$/i.test(ativo) ? [] : [['Comentar linha', noEditor('editor.action.commentLine'), 'Ctrl+/']]), // JSON não tem comentário
-        ...(/\.tphp$/i.test(ativo) ? [['Renomear classe', noEditor('editor.action.rename'), 'F2']] : []),
+        ...(FORMATA.test(ativo) ? [['Formatar documento', noEditor('editor.action.formatDocument'), 'Shift+Alt+F']] : []),
+        ...(RENOMEIA.test(ativo) ? [[nomeDoRenomear(), noEditor('editor.action.rename'), 'F2']] : []),
         null,
         ...doArquivo,
     ].filter((item, i, todos) => item !== null || todos[i - 1] !== null));
@@ -423,7 +429,7 @@ function ligarMenus() {
     window.addEventListener('keydown', (e) => { soAlt = e.key === 'Alt' && !e.ctrlKey && !e.repeat; }, true);
     window.addEventListener('blur', () => { soAlt = false; });
     window.addEventListener('keyup', (e) => {
-        if (e.key === 'Alt' && soAlt && !document.querySelector('dialog[open]')) {
+        if (e.key === 'Alt' && soAlt) {
             e.preventDefault();
             menuAberto ? fecharMenu() : tentar(() => abrirMenu($('menus').firstChild, true));
         }

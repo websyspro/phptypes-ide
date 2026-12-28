@@ -1,5 +1,5 @@
 'use strict';
-/* global comandoRodando:writable, desenharRodando, salvar, estaSujo, ponte, $, criar, tentar, recado, abertos, projeto, donoDe, variosProjetos, reabrirNoTphp, voltarAoArquivo, mostrarSaida, desenharArvore, fichaNaFrente, mostrarFicha, desenharAbas */
+/* global comandoRodando:writable, desenharRodando, salvar, estaSujo, ponte, $, criar, tentar, recado, abertos, projeto, donoDe, variosProjetos, reabrirNoTphp, voltarAoArquivo, mostrarSaida, desenharArvore, deixarSo, desenharAbas */
 
 let achados = null; // resultado da busca, ou null
 let novidades = null; // { novas, falhas }, ou null enquanto consulta
@@ -14,8 +14,8 @@ function abrirComposer(abrir) {
     if (abrir === !$('composer').hidden) {
         return;
     }
-    if (abrir && fichaNaFrente()) {
-        mostrarFicha(false);
+    if (abrir) {
+        deixarSo('composer');
     }
     $('composer').hidden = !abrir;
     abaDosPacotes ||= abrir;

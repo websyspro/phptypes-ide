@@ -1,12 +1,12 @@
 'use strict';
 /* global itensDoArquivo, itensDoCaminho, menuDaAba, menuDoEditor, icone, selo, ponte, monaco, require, abrirComposer, ligarComposer, abrirNovo, ligarNovo,
-   abrirPesquisa, ligarPesquisa, ligarMenus, salvarTudo, menuAberto, ligarPublicar, abrirMenuEm, ficha, criando, nomeDaFicha, fichaNaFrente, mostrarFicha, podeFecharFicha, fecharFicha,
+   abrirPesquisa, ligarPesquisa, ligarMenus, salvarTudo, menuAberto, ligarPublicar, abrirMenuEm, ficha, criando, nomeDaFicha, fichaNaFrente, mostrarFicha, podeFecharFicha, fecharFicha, pacote, pacoteNaFrente, nomeDoPacote, mostrarPacote, podeFecharPacote, fecharPacote, site, siteMudou, siteNaFrente, nomeDoSite, mostrarSite, podeFecharSite, fecharSite, ligarSite, ligarNavegador, medirNavegador, ligarWeb, acompanharWeb, mudouWeb,
    mudancasDaFicha, atualizarFicha, abaDosPacotes, fecharComposer, projetos, projeto, usarProjeto, donoDe, variosProjetos, mostrarServidores, mostrarSaida, guardarErros,
    reabrirNoTphp, tirarProjeto, noProjeto, mostrarEscolhaDaSaida, abrirPasta, comecar, ligarProjetos, ligarConteudo, abrirConteudo, mostrarFerramenta, desenharFerramentas, refazerBusca, abrirConfiguracoes, ligarDicas, refazerReferencias */
 
 const $ = (id) => document.getElementById(id);
 const LINGUAGENS = {
-    tphp: 'tphp', php: 'php', js: 'javascript', mjs: 'javascript', ts: 'typescript', json: 'json', css: 'css', scss: 'scss',
+    tphp: 'tphp', php: 'php', js: 'javascript', mjs: 'javascript', ts: 'typescript', json: 'json', css: 'css', scss: 'scss', less: 'less', cjs: 'javascript', svg: 'xml',
     html: 'html', htm: 'html', md: 'markdown', sql: 'sql', xml: 'xml', yml: 'yaml', yaml: 'yaml', ini: 'ini', sh: 'shell',
 };
 /** Tipos de sugestão do Language Server Protocol => nomes do Monaco. */
@@ -158,7 +158,7 @@ function linhaDe(item, nivel) {
             return abrirArquivo(item.caminho);
         }
         selecionada = item.caminho;
-        if (ativo === null && !fichaNaFrente()) {
+        if (abaNaFrente() === null) {
             usarProjeto(donoDe(item.caminho));
         }
         if (!expandidas.delete(item.caminho)) {
@@ -522,6 +522,7 @@ function novoAberto(caminho, texto) {
     if (ehTphp(aberto)) {
         avisarAbertura(aberto);
     }
+    acompanharWeb(aberto);
     modelo.onDidChangeContent(() => {
         if (ehTphp(aberto)) {
             ponte.documento('didChange', {
@@ -547,8 +548,7 @@ function ativar(caminho) {
     ativo = caminho;
     if (caminho) {
         usarProjeto(donoDe(caminho));
-        abrirComposer(false);
-        $('ficha').hidden = true;
+        deixarSo(null);
     }
     const aberto = abertos.get(caminho);
     editor.setModel(aberto?.modelo ?? null);
@@ -583,15 +583,25 @@ function desenharAbas() {
     marcar();
 }
 
-/** As que não são arquivos: os pacotes do Composer, e Novo projeto ou Configurações do projeto. Ficam depois dos arquivos. */
+/** As que não são arquivos: os pacotes do Composer, Novo projeto ou Configurações do projeto, Publicar projeto e Publicar pacote. Ficam depois dos arquivos. */
 const abasDaIde = () => [
     ...(abaDosPacotes ? [{ id: 'composer', nome: 'Pacotes do Composer', desenho: 'pacote', mostrar: () => abrirComposer(true), fechar: fecharComposer }] : []),
     ...(ficha ? [{ id: 'ficha', nome: nomeDaFicha(), desenho: ficha.novo ? 'mais' : 'ajustes', mostrar: () => mostrarFicha(true), fechar: fecharFicha,
         suja: !ficha.novo && ficha.antes !== undefined && Object.keys(mudancasDaFicha()).length > 0 }] : []),
+    ...(site ? [{ id: 'site', nome: nomeDoSite(), desenho: 'nuvem', mostrar: () => mostrarSite(true), fechar: fecharSite, suja: site.antes !== undefined && siteMudou() }] : []),
+    ...(pacote ? [{ id: 'publicar', nome: nomeDoPacote(), desenho: 'publicar', mostrar: () => mostrarPacote(true), fechar: fecharPacote }] : []),
 ];
 
+const PAGINAS = ['composer', 'ficha', 'site', 'publicar'];
+
 /** @returns {?string} o id de uma aba da IDE, o caminho de um arquivo ou null */
-const abaNaFrente = () => ['composer', 'ficha'].find((id) => !$(id).hidden) ?? ativo;
+const abaNaFrente = () => PAGINAS.find((id) => !$(id).hidden) ?? ativo;
+
+/** Tira da frente do editor as outras abas da IDE. Elas continuam abertas. */
+function deixarSo(id) {
+    PAGINAS.filter((p) => p !== id).forEach((p) => { $(p).hidden = true; });
+    $('abrir-composer').setAttribute('aria-pressed', id === 'composer');
+}
 
 function desenharAbaDaIde({ id, nome, desenho, mostrar, fechar, suja = false }) {
     const titulo = criar('button', { onclick: mostrar }, icone(desenho), nome);
@@ -669,6 +679,7 @@ const reverter = async (aberto) => usarDoDisco(aberto, await ponte.ler(aberto.ca
 async function mudouNoDisco(mudancas) {
     refazerBusca();
     refazerReferencias();
+    mudouWeb(mudancas);
     if (mudancas.some((m) => m.estrutura) && !$('arvore').querySelector('input')) {
         await desenharArvore();
     }
@@ -697,8 +708,9 @@ async function mudouNoDisco(mudancas) {
 // ---------- Problemas ----------
 
 function listaDeProblemas() {
-    const dosAbertos = [...abertos.values()].flatMap((a) => monaco.editor.getModelMarkers({ resource: a.modelo.uri, owner: 'tphp' })
-        .map((m) => ({ arquivo: a.caminho, linha: m.startLineNumber, coluna: m.startColumn, mensagem: m.message })));
+    const dosAbertos = [...abertos.values()].flatMap((a) => monaco.editor.getModelMarkers({ resource: a.modelo.uri })
+        .filter((m) => m.severity >= monaco.MarkerSeverity.Warning)
+        .map((m) => ({ arquivo: a.caminho, linha: m.startLineNumber, coluna: m.startColumn, mensagem: m.message, aviso: m.severity === monaco.MarkerSeverity.Warning })));
     return [...dosAbertos, ...errosDoF5.filter((e) => !abertos.has(e.arquivo))];
 }
 
@@ -709,7 +721,7 @@ function mostrarProblemas() {
     $('problemas').replaceChildren(...(problemas.length === 0
         ? [criar('p', { textContent: 'Nenhum problema.' })]
         : problemas.map((p) => criar('button', {
-            className: 'problema',
+            className: p.aviso ? 'problema aviso' : 'problema',
             onclick: () => tentar(() => abrirArquivo(p.arquivo, p.linha, p.coluna)),
         }, selo(p.arquivo), criar('span', { textContent: p.mensagem }), criar('small', { textContent: `${variosProjetos() ? `${donoDe(p.arquivo)?.nome} · ` : ''}${nomeDe(p.arquivo)}:${p.linha}` })))));
     $('resumo').hidden = false;
@@ -720,7 +732,7 @@ function mostrarProblemas() {
 
 /** Destaca na árvore e nas abas o arquivo ativo e os que têm erro. */
 function marcar(problemas = listaDeProblemas()) {
-    const comErro = new Set(problemas.map((p) => p.arquivo));
+    const comErro = new Set(problemas.filter((p) => !p.aviso).map((p) => p.arquivo));
     for (const linha of $('arvore').children) {
         linha.classList.toggle('ativo', linha.dataset.caminho === ativo);
         linha.classList.toggle('com-erro', comErro.has(linha.dataset.caminho));
@@ -771,6 +783,7 @@ function aplicarMedidas() {
     $('painel').classList.toggle('recolhido', recolhido);
     $('divisor-painel').hidden = recolhido;
     $('recolher').setAttribute('aria-expanded', !recolhido);
+    medirNavegador();
 }
 
 function esconderLateral(semLateral = !medidas.semLateral) {
@@ -804,8 +817,12 @@ function recolherPainel(recolhido = !medidas.recolhido) {
 function arrastar(divisor, aoMover) {
     divisor.onpointerdown = (e) => {
         divisor.setPointerCapture(e.pointerId);
+        document.body.classList.add('arrastando'); // a página do painel não fica com o mouse
         divisor.onpointermove = aoMover;
-        divisor.onpointerup = divisor.onpointercancel = () => { divisor.onpointermove = null; };
+        divisor.onpointerup = divisor.onpointercancel = () => {
+            divisor.onpointermove = null;
+            document.body.classList.remove('arrastando');
+        };
     };
 }
 const entre = (minimo, valor, maximo) => Math.round(Math.max(minimo, Math.min(valor, maximo)));
@@ -971,7 +988,7 @@ function colorirPhp({ tokenizer, phpKeywords }) {
     );
 }
 
-function prepararEditor(php) {
+function prepararEditor(php, html, ...modos) {
     colorirPhp(php.language);
     monaco.languages.register({ id: 'tphp', extensions: ['.tphp'] });
     monaco.languages.setMonarchTokensProvider('tphp', php.language);
@@ -1070,6 +1087,7 @@ function prepararEditor(php) {
     editor.addCommand(monaco.KeyMod.Shift | monaco.KeyCode.F10, () => tentar(() => menuDoEditor(new MouseEvent('contextmenu'))));
     editor.onDidChangeCursorPosition(mostrarPosicao);
     ligarDicas(php);
+    ligarWeb(php, html, modos);
     aplicarMedidas();
 }
 
@@ -1081,7 +1099,7 @@ function mostrarPosicao() {
 const ATALHOS = {
     'F5': () => rodar(),
     'shift+F5': () => projeto && ponte.parar(),
-    'ctrl+s': () => (fichaNaFrente() ? !ficha.novo && $('ficha-enviar').click() : ativo && salvar(abertos.get(ativo))),
+    'ctrl+s': () => (siteNaFrente() ? $('site-enviar').click() : fichaNaFrente() ? !ficha.novo && $('ficha-enviar').click() : ativo && salvar(abertos.get(ativo))),
     'ctrl+w': () => {
         const daIde = abasDaIde().find(({ id }) => id === abaNaFrente());
         return daIde ? daIde.fechar() : ativo && fecharArquivo(ativo);
@@ -1124,7 +1142,7 @@ function ligarTela() {
     window.addEventListener('keydown', (e) => {
         const tecla = (e.ctrlKey ? 'ctrl+' : '') + (e.altKey ? 'alt+' : '') + (e.shiftKey ? 'shift+' : '')
             + (e.key.length === 1 ? e.key.toLowerCase() : e.key);
-        if (ATALHOS[tecla] && !document.querySelector('dialog[open]')) {
+        if (ATALHOS[tecla]) {
             e.preventDefault();
             e.stopPropagation();
             if (!e.repeat) {
@@ -1138,6 +1156,8 @@ function ligarTela() {
     ligarComposer();
     ligarNovo();
     ligarPublicar();
+    ligarSite();
+    ligarNavegador();
     ligarPesquisa();
     ligarMenus();
     $('abrir-inicio').onclick = () => tentar(() => abrirPasta());
@@ -1166,7 +1186,7 @@ function ligarTela() {
     ponte.ao('tphp-caiu', (e) => (e.semPhp ? semPhp() : recado(`O tphp parou: ${e.mensagem}. Reabra a pasta para reiniciar.`)));
     ponte.ao('quer-fechar', () => tentar(async () => {
         // Um projeto sendo criado é cancelado ao fechar.
-        if (await resolverSujos([...abertos.values()]) && (criando || await podeFecharFicha())) {
+        if (await resolverSujos([...abertos.values()]) && (criando || await podeFecharFicha()) && await podeFecharSite() && podeFecharPacote()) {
             await ponte.fechar();
         }
     }));
@@ -1177,8 +1197,9 @@ require.config({ paths: { vs: new URL('/monaco/vs', location.href).href } });
 // Só com todos os scripts da tela prontos: o Monaco pode carregar antes do menu.js, que o editor usa.
 window.addEventListener('DOMContentLoaded', () => {
     ligarTela();
-    require(['vs/editor/editor.main'], () => require(['vs/basic-languages/php/php'], (php) => {
-        prepararEditor(php);
+    const doMonaco = ['basic-languages/php/php', 'basic-languages/html/html', 'language/html/htmlMode', 'language/css/cssMode', 'language/typescript/tsMode'];
+    require(['vs/editor/editor.main'], () => require(doMonaco.map((m) => `vs/${m}`), (...partes) => {
+        prepararEditor(...partes);
         tentar(comecar);
     }));
 });

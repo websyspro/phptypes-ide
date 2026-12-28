@@ -168,6 +168,106 @@
           </footer>
         </form>
       </section>
+      <section id="site" aria-labelledby="site-titulo" hidden>
+        <form>
+          <h1 id="site-titulo">Publicar projeto</h1>
+          <fieldset>
+            <label for="site-hospedagem">Destino</label>
+            <div>
+              <select id="site-hospedagem" name="hospedagem">
+                <option value="hostinger">Hostinger</option>
+                <option value="hostgator">HostGator</option>
+                <option value="outra">Outra hospedagem com SSH</option>
+              </select>
+              <small id="site-painel"></small>
+            </div>
+            <label for="site-servidor">Servidor</label>
+            <input id="site-servidor" name="servidor" placeholder="IP ou nome do servidor" spellcheck="false" autocomplete="off">
+            <label for="site-porta">Porta</label>
+            <input id="site-porta" name="porta" type="number" min="1" max="65535" required>
+            <label for="site-usuario">Usuário</label>
+            <input id="site-usuario" name="usuario" placeholder="u123456789" spellcheck="false" autocomplete="off">
+            <label for="site-pasta">Pasta do site</label>
+            <div>
+              <input id="site-pasta" name="pasta" placeholder="/home/u123456789/domains/meusite.com.br/public_html" spellcheck="false" autocomplete="off">
+              <details>
+                <summary>Onde encontro a pasta?</summary>
+                <p>Entre na hospedagem por SSH e rode este comando. Copie a linha do seu site:</p>
+                <div class="junto"><code id="site-comando"></code><button type="button" id="site-copiar-comando" class="botao link"><span data-icone="copiar"></span>Copiar</button></div>
+              </details>
+            </div>
+            <label for="site-endereco">Endereço</label>
+            <input id="site-endereco" name="endereco" placeholder="https://meusite.com.br" spellcheck="false" autocomplete="off">
+            <label for="site-php">PHP</label>
+            <div>
+              <select id="site-php" name="php"></select>
+              <small>O mesmo que está escolhido no painel da hospedagem.</small>
+            </div>
+
+            <h2>Certificado</h2>
+            <span class="rotulo">Chaves SSH</span>
+            <div>
+              <div class="junto">
+                <button type="button" id="site-gerar" class="botao"></button>
+                <button type="button" id="site-publica" class="botao link"><span data-icone="copiar"></span>Copiar chave pública</button>
+                <button type="button" id="site-privada" class="botao link"><span data-icone="cadeado"></span>Copiar chave privada</button>
+              </div>
+              <small>A pública vai no painel da hospedagem. A privada, só no GitHub.</small>
+            </div>
+
+            <h2>Variáveis do .env</h2>
+            <div class="inteiro">
+              <div id="site-variaveis" role="group" aria-label="Variáveis do .env" tabindex="0"></div>
+              <small id="site-sem-variaveis">Nenhuma variável. Um site simples não precisa.</small>
+              <button type="button" id="site-adicionar" class="botao"><span data-icone="mais"></span>Adicionar</button>
+            </div>
+
+            <h2>GitHub</h2>
+            <div class="inteiro">
+              <small><b>Salvar e publicar</b> grava estes secrets no GitHub e envia o projeto. Para fazer à mão, crie um secret com cada nome: um clique nele copia o valor.</small>
+              <div id="site-secrets"></div>
+              <button type="button" id="site-abrir-github" class="botao">Abrir os secrets no GitHub</button>
+            </div>
+          </fieldset>
+          <footer>
+            <p id="site-aviso" role="status"></p>
+            <button type="button" id="site-fechar" class="botao">Fechar</button>
+            <button id="site-enviar" class="botao">Salvar</button>
+            <button type="button" id="site-publicar" class="botao principal">Salvar e publicar</button>
+          </footer>
+        </form>
+      </section>
+      <section id="publicar" aria-labelledby="pub-titulo" hidden>
+        <form>
+          <h1 id="pub-titulo">Publicar pacote</h1>
+          <fieldset>
+            <label for="pub-nome">Nome</label>
+            <input id="pub-nome" required placeholder="empresa/pacote" spellcheck="false" autocomplete="off">
+            <label for="pub-descricao">Descrição</label>
+            <input id="pub-descricao" required maxlength="200" placeholder="O que o pacote faz, em uma frase" autocomplete="off">
+            <label for="pub-versao">Versão</label>
+            <div class="junto"><input id="pub-versao" required spellcheck="false" autocomplete="off"><small id="pub-ultima"></small></div>
+            <span class="rotulo" id="pub-rotulo">Para onde</span>
+            <div id="pub-destinos" class="opcoes" role="radiogroup" aria-labelledby="pub-rotulo">
+              <label><input type="radio" name="destino" value="packagist">Packagist<small>Para todos, pelo GitHub</small></label>
+              <label><input type="radio" name="destino" value="zip">Pasta de pacotes<small>Só para você, sem Git</small></label>
+            </div>
+            <label for="pub-repositorio" class="rotulo" data-destino="packagist">Repositório</label>
+            <div data-destino="packagist">
+              <input id="pub-repositorio" placeholder="https://github.com/empresa/pacote" spellcheck="false" autocomplete="off">
+              <small id="pub-origem"></small>
+              <details id="pub-mudancas"><summary></summary><ul></ul></details>
+            </div>
+            <label for="pub-pasta" data-destino="zip">Pasta</label>
+            <div class="junto" data-destino="zip"><input id="pub-pasta" spellcheck="false"><button type="button" id="pub-escolher" class="botao">Escolher…</button></div>
+          </fieldset>
+          <footer>
+            <p id="pub-aviso" role="status"></p>
+            <button type="button" id="pub-fechar" class="botao">Fechar</button>
+            <button id="pub-enviar" class="botao principal">Compilar e publicar</button>
+          </footer>
+        </form>
+      </section>
     </div>
     <div id="divisor-painel"></div>
     <section id="painel">
@@ -181,40 +281,22 @@
       <pre id="saida" hidden></pre>
     </section>
   </section>
+  <div id="divisor-navegador" hidden></div>
+  <section id="navegador" aria-label="Página do projeto" hidden>
+    <form id="nav-barra">
+      <button type="button" id="nav-voltar" class="icone" title="Voltar (Alt+Seta esquerda)" aria-label="Voltar"><span data-icone="voltar"></span></button>
+      <button type="button" id="nav-avancar" class="icone" title="Avançar (Alt+Seta direita)" aria-label="Avançar"><span data-icone="lado"></span></button>
+      <button type="button" id="nav-recarregar" class="icone" title="Recarregar" aria-label="Recarregar"><span data-icone="recarregar"></span></button>
+      <input id="nav-endereco" aria-label="Endereço da página" spellcheck="false" autocomplete="off">
+      <button type="button" id="nav-fechar" class="icone" title="Fechar e parar o servidor" aria-label="Fechar e parar o servidor"><span data-icone="fechar"></span></button>
+      <button type="button" id="nav-externo" class="icone" title="Abrir no navegador" aria-label="Abrir no navegador"><span data-icone="externo"></span></button>
+    </form>
+    <div id="nav-pagina"></div>
+    <p id="nav-falha" role="status" hidden></p>
+  </section>
 </main>
 
-<footer id="rodape"><button id="resumo" hidden></button><button id="endereco" title="Abrir no navegador" hidden></button><span id="rodando"></span><span class="espaco"></span><span id="posicao"></span><span id="linguagem"></span></footer>
-<dialog id="publicar" class="dialogo" aria-labelledby="pub-titulo">
-  <form>
-    <h2 id="pub-titulo">Publicar pacote</h2>
-    <fieldset>
-      <label for="pub-nome">Nome</label>
-      <input id="pub-nome" required placeholder="empresa/pacote" spellcheck="false" autocomplete="off">
-      <label for="pub-descricao">Descrição</label>
-      <input id="pub-descricao" required maxlength="200" placeholder="O que o pacote faz, em uma frase" autocomplete="off">
-      <label for="pub-versao">Versão</label>
-      <div class="junto"><input id="pub-versao" required spellcheck="false" autocomplete="off"><small id="pub-ultima"></small></div>
-      <span class="rotulo" id="pub-rotulo">Para onde</span>
-      <div id="pub-destinos" class="opcoes" role="radiogroup" aria-labelledby="pub-rotulo">
-        <label><input type="radio" name="destino" value="packagist">Packagist<small>Para todos, pelo GitHub</small></label>
-        <label><input type="radio" name="destino" value="zip">Pasta de pacotes<small>Só para você, sem Git</small></label>
-      </div>
-      <label for="pub-repositorio" class="rotulo" data-destino="packagist">Repositório</label>
-      <div data-destino="packagist">
-        <input id="pub-repositorio" placeholder="https://github.com/empresa/pacote" spellcheck="false" autocomplete="off">
-        <small id="pub-origem"></small>
-        <details id="pub-mudancas"><summary></summary><ul></ul></details>
-      </div>
-      <label for="pub-pasta" data-destino="zip">Pasta</label>
-      <div class="junto" data-destino="zip"><input id="pub-pasta" spellcheck="false"><button type="button" id="pub-escolher" class="botao">Escolher…</button></div>
-    </fieldset>
-    <p id="pub-aviso" class="dialogo-aviso" role="status"></p>
-    <footer>
-      <button type="button" id="pub-cancelar" class="botao">Cancelar</button>
-      <button id="pub-enviar" class="botao principal">Compilar e publicar</button>
-    </footer>
-  </form>
-</dialog>
+<footer id="rodape"><button id="resumo" hidden></button><button id="endereco" title="Mostrar a página" hidden></button><span id="rodando"></span><span class="espaco"></span><span id="posicao"></span><span id="linguagem"></span></footer>
 <div id="recados" role="status" aria-live="polite"></div>
 <script src="/monaco/vs/loader.js"></script>
 <script src="icones.js"></script>
@@ -224,8 +306,12 @@
 <script src="composer.js"></script>
 <script src="novo.js"></script>
 <script src="publicar.js"></script>
+<script src="site.js"></script>
+<script src="navegador.js"></script>
 <script src="pesquisa.js"></script>
 <script src="dicas.js"></script>
+<script src="regioes.js"></script>
+<script src="web.js"></script>
 <script src="menu.js"></script>
 </body>
 </html>

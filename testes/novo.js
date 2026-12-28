@@ -68,9 +68,11 @@ async function testar(tela) {
     const rodar = async () => {
         await js('rodar()');
         await espera('F5 roda', 'projeto.servidor !== null', 15);
+        await espera('F5 termina', '!projeto.rodando');
+        const noPainel = await js("navegador?.pasta === projeto.pasta && !$('navegador').hidden");
         const r = await pagina();
         await js('ponte.parar()');
-        return r;
+        return { ...r, noPainel };
     };
 
     // Sem projeto aberto, a aba aparece sozinha.
@@ -136,8 +138,7 @@ async function testar(tela) {
         ['origin\thttps://github.com/teste/minha-loja.git (fetch)', 'main']);
     assert.ok(fs.existsSync(path.join(onde, 'minha-loja', 'vendor', 'bin', 'php-type')));
     const loja = await rodar();
-    assert.strictEqual(aberturas, 1, 'o site não abriu o navegador');
-    aberturas = 0;
+    assert.ok(loja.noPainel, 'o site não abriu no painel');
     assert.strictEqual(loja.codigo, 200);
     assert.match(loja.texto, /Tarefas: 1 por fazer/);
     assert.strictEqual(await js("$('total').textContent"), '0');
@@ -189,7 +190,6 @@ async function testar(tela) {
     assert.ok(!('require-dev' in composer('site')) && !fs.existsSync(path.join(onde, 'site', '.git')));
     assert.deepStrictEqual(composer('site').authors, [{ name: 'Ana Lima', email: 'ana@example.com' }], 'esqueceu o autor');
     assert.match((await rodar()).texto, /Tarefas: 1 por fazer/);
-    aberturas = 0;
     assert.ok(!fs.existsSync(path.join(onde, 'site', '.phptypes')));
     assert.strictEqual((await menu('Executar'))['Gerar dist'], true);
 
@@ -201,6 +201,7 @@ async function testar(tela) {
     await js('recolherPainel(true)');
     await js('rodar()');
     await espera('F5 na API', `projeto.servidor !== null && !$('painel').classList.contains('recolhido') && $('saida').textContent.includes('A API está em http://localhost:${PORTA}')`, 15);
+    assert.ok(await js("navegador === null && $('navegador').hidden"), 'a API abriu o painel');
     assert.strictEqual(aberturas, 0, 'abriu o navegador');
     assert.deepStrictEqual(JSON.parse((await pagina('/tarefas')).texto)[0], { titulo: 'Criar a API', feita: true });
     assert.strictEqual((await pagina('/nada')).codigo, 404);

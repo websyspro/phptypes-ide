@@ -56,9 +56,9 @@ async function testar(tela) {
     };
     const abrir = async () => {
         await js("$('recados').replaceChildren(); $('abrir-publicar').click()");
-        await espera('diálogo abre', "$('publicar').open");
+        await espera('aba abre', "pacoteNaFrente() && document.querySelector('.aba.ativa').textContent === 'Publicar pacote'");
     };
-    const preencher = (campos) => js(`for (const [id, v] of Object.entries(${JSON.stringify(campos)})) $(id).value = v; 0`);
+    const preencher = (campos) => js(`for (const [id, v] of Object.entries(${JSON.stringify(campos)})) { $(id).value = v; $(id).dispatchEvent(new Event('input', { bubbles: true })); } 0`);
     const enviar = () => js("$('pub-enviar').click()");
     const destino = (d) => js(`$('publicar').querySelector('[value=${d}]').click()`);
     const avisa = (nome, padrao) => espera(nome, `!publicando && ${padrao}.test($('pub-aviso').textContent)`);
@@ -113,14 +113,18 @@ async function testar(tela) {
     gravar('src/Livro.tphp', LIVRO.replace('[$this]', "['x']"));
     await preencher({ 'pub-nome': 'phptypes-teste/biblioteca' });
     await enviar();
-    await espera('com erro de tipo, nada é publicado', "!$('publicar').open && /Nada foi publicado/.test($('recados').textContent) && /1/.test($('resumo').textContent)");
+    await espera('com erro de tipo, nada é publicado', "!publicando && pacoteNaFrente() && /Nada foi publicado/.test($('pub-aviso').textContent) && /1/.test($('resumo').textContent)");
     assert.ok(!fs.existsSync(zips) && !('name' in ler()));
     gravar('src/Livro.tphp', LIVRO);
     await abrir();
     await preencher({ 'pub-nome': 'phptypes-teste/biblioteca', 'pub-descricao': 'Livros e estantes' });
     await foto('19-publicar-zip');
+    await js("$('abrir-composer').click()");
+    await espera('os pacotes ficam na frente', "!pacoteNaFrente() && !$('composer').hidden && document.querySelectorAll('.aba.ativa').length === 1");
+    await abrir();
+    assert.strictEqual(await js("$('pub-nome').value + $('pub-descricao').value"), 'phptypes-teste/bibliotecaLivros e estantes', 'perdeu o que a pessoa escreveu');
     await enviar();
-    await espera('publica o zip', "!$('publicar').open && /1.0.0 está pronto/.test($('recados').textContent)");
+    await espera('publica o zip', "pacote === null && !pacoteNaFrente() && /1.0.0 está pronto/.test($('recados').textContent)");
     await foto('20-publicado');
     await js("window.copiado = null; navigator.clipboard.writeText = async (t) => { copiado = t; }; 0");
     assert.strictEqual(await js("navigator.permissions.query({ name: 'clipboard-write' }).then(p => p.state)"), 'granted');
@@ -167,7 +171,7 @@ async function testar(tela) {
     git('add', 'src/Livro.php'); // de uma versão publicada antes da dist
     git('commit', '-qm', 'antiga');
     await enviar();
-    await espera('envia ao repositório', "!$('publicar').open && /Falta cadastrar|Não consegui consultar/.test($('recados').textContent)");
+    await espera('envia ao repositório', "pacote === null && !pacoteNaFrente() && /Falta cadastrar|Não consegui consultar/.test($('recados').textContent)");
     const noRemoto = (...a) => execFileSync('git', ['-C', remoto, ...a], { encoding: 'utf8' }).trim();
     const enviados = (ref) => noRemoto('ls-tree', '-r', '--name-only', ref).split('\n');
     assert.deepStrictEqual(enviados('main'), ['.gitignore', 'composer.json', 'public/estilo.css', 'src/Livro.tphp', 'tphp.json']);
@@ -196,7 +200,7 @@ async function testar(tela) {
     assert.strictEqual(git('tag').trim(), 'v1.0.0');
     git('pull', '--quiet', '--rebase');
     await enviar();
-    await espera('segunda versão', "!$('publicar').open && /1.0.1 foi enviado/.test($('recados').textContent)");
+    await espera('segunda versão', "pacote === null && !pacoteNaFrente() && /1.0.1 foi enviado/.test($('recados').textContent)");
     assert.match(execFileSync('git', ['-C', remoto, 'tag'], { encoding: 'utf8' }), /v1\.0\.1/);
     assert.strictEqual(git('status', '--porcelain').trim(), '?? src/Livro.php');
     assert.ok(!enviados('main').includes('src/Livro.php') && enviados('v1.0.1').includes('src/Livro.php'));

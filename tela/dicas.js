@@ -54,20 +54,31 @@ function ligarDicas(php) {
     });
 }
 
+// O Monaco só faz o link se tiver o texto do destino, que costuma estar fechado: vale uma cópia escondida.
+let copia = null;
+function copiaDe(caminho, texto) {
+    const uri = monaco.Uri.file(`${caminho}.assinatura`).with({ scheme: 'declaracao' });
+    if (copia?.uri.toString() !== uri.toString()) {
+        copia?.dispose();
+        copia = monaco.editor.createModel(texto, 'assinatura', uri);
+    } else if (copia.getValue() !== texto) {
+        copia.setValue(texto);
+    }
+    return uri;
+}
+
+/** O link do Monaco para um lugar de um arquivo, aberto ou não. */
+function linkPara(caminho, texto, nome) {
+    const fim = Math.min(nome.startLineNumber + LINHAS_DA_PREVIA - 1, texto.split('\n').length);
+    return {
+        uri: copiaDe(caminho, texto),
+        range: { startLineNumber: nome.startLineNumber, startColumn: 1, endLineNumber: fim, endColumn: 1000 }, // o trecho que aparece na dica
+        targetSelectionRange: nome,
+    };
+}
+
 /** Ctrl + mouse em cima de um nome: vira um link para onde ele é declarado. O F12 também vai. */
 function ligarDeclaracoes() {
-    // O Monaco só faz o link se tiver o texto do destino, que costuma estar fechado: vale uma cópia escondida.
-    let copia = null;
-    const copiaDe = (caminho, texto) => {
-        const uri = monaco.Uri.file(`${caminho}.assinatura`).with({ scheme: 'declaracao' });
-        if (copia?.uri.toString() !== uri.toString()) {
-            copia?.dispose();
-            copia = monaco.editor.createModel(texto, 'assinatura', uri);
-        } else if (copia.getValue() !== texto) {
-            copia.setValue(texto);
-        }
-        return uri;
-    };
     monaco.languages.registerDefinitionProvider(['tphp', 'php'], {
         provideDefinition: async (modelo, posicao, cancelado) => {
             const achada = await ponte.declaracao(modelo.uri.toString(), paraPosicao(posicao));
@@ -78,13 +89,7 @@ function ligarDeclaracoes() {
             if (cancelado.isCancellationRequested) {
                 return null;
             }
-            const nome = paraIntervalo(achada.range);
-            const fim = Math.min(nome.startLineNumber + LINHAS_DA_PREVIA - 1, texto.split('\n').length);
-            return [{
-                uri: copiaDe(achada.caminho, texto),
-                range: { startLineNumber: nome.startLineNumber, startColumn: 1, endLineNumber: fim, endColumn: 1000 }, // o trecho que aparece na dica
-                targetSelectionRange: nome,
-            }];
+            return [linkPara(achada.caminho, texto, paraIntervalo(achada.range))];
         },
     });
     monaco.editor.registerEditorOpener({

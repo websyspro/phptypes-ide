@@ -3,11 +3,11 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 const ACOES = [
-    'inicio', 'abrirPasta', 'adicionarPasta', 'tirarProjeto', 'usarProjeto', 'todosOsArquivos', 'procurarNoConteudo', 'editar', 'sobre', 'listar', 'ler', 'gravar', 'criar', 'excluir', 'renomear', 'trocasDaClasse', 'classeNoCursor', 'mostrarNoExplorador', 'completar', 'explicar', 'declaracao', 'contarUsos', 'referencias', 'compilarArquivo', 'gerarDist', 'rodarScript', 'pararScript', 'rodar', 'parar', 'recargaLigada', 'ligarRecarga', 'abrirNoNavegador',
-    'phps', 'usarPhp', 'adicionarPhp', 'phpsParaBaixar', 'baixarPhp', 'cancelarPhp', 'opcoesDoNovo', 'escolherOnde', 'criarProjeto', 'temTipos', 'lerProjeto', 'gravarProjeto', 'pacotes', 'situacaoDoPacote', 'publicarPacote', 'novidadesDosPacotes',
-    'procurarPacotes', 'instalarPacotes', 'adicionarPacote', 'atualizarPacote', 'removerPacote', 'cancelarPacotes', 'comandoDoComposer', 'baixarComposer', 'perguntarSalvar', 'escurecerBotoes', 'fechar',
+    'inicio', 'abrirPasta', 'adicionarPasta', 'tirarProjeto', 'usarProjeto', 'todosOsArquivos', 'procurarNoConteudo', 'editar', 'sobre', 'listar', 'ler', 'gravar', 'criar', 'excluir', 'renomear', 'trocasDaClasse', 'classeNoCursor', 'mostrarNoExplorador', 'completar', 'explicar', 'declaracao', 'contarUsos', 'referencias', 'compilarArquivo', 'gerarDist', 'rodarScript', 'pararScript', 'rodar', 'parar', 'recargaLigada', 'ligarRecarga', 'abrirNoNavegador', 'mostrarPagina',
+    'phps', 'usarPhp', 'adicionarPhp', 'phpsParaBaixar', 'baixarPhp', 'cancelarPhp', 'opcoesDoNovo', 'escolherOnde', 'criarProjeto', 'temTipos', 'lerProjeto', 'gravarProjeto', 'pacotes', 'situacaoDoPacote', 'publicarPacote', 'lerSite', 'gerarChaves', 'salvarSite', 'publicarSite', 'copiarDoSite', 'novidadesDosPacotes',
+    'procurarPacotes', 'instalarPacotes', 'adicionarPacote', 'atualizarPacote', 'removerPacote', 'cancelarPacotes', 'comandoDoComposer', 'baixarComposer', 'perguntarSalvar', 'fechar',
 ];
-const AVISOS = ['mudou-no-disco', 'diagnosticos', 'tphp-caiu', 'saida', 'servidor', 'scripts', 'baixando', 'etapa', 'quer-fechar'];
+const AVISOS = ['mudou-no-disco', 'diagnosticos', 'tphp-caiu', 'saida', 'servidor', 'pagina', 'tecla', 'scripts', 'baixando', 'etapa', 'quer-fechar'];
 
 const ponte = {
     documento: (metodo, params) => ipcRenderer.send('documento', metodo, params),

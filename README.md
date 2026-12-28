@@ -22,8 +22,9 @@ Dê dois cliques em `PHPTypes.cmd`. Para conhecer, abra a pasta `exemplo` e aper
 
 | Tecla | O que faz |
 |---|---|
-| F5 | Salva, compila os `.tphp`, sobe o `php -S` e abre o navegador |
+| F5 | Salva, compila os `.tphp`, sobe o `php -S` e mostra a página no painel ao lado |
 | Shift+F5 | Para o servidor |
+| Shift+Alt+F | Formata HTML, CSS, JavaScript e JSON |
 | Ctrl+S / Ctrl+W | Salva / fecha o arquivo |
 | Ctrl+O / Ctrl+N | Abre pasta / cria arquivo |
 | Ctrl+Shift+N | Novo projeto |
@@ -59,6 +60,20 @@ Renomear ou excluir um `.tphp` pela IDE leva junto o `.php` dele. Se o arquivo t
 também troca a classe em todo o projeto: no `use`, nos tipos e no PHPDoc. O F2 em cima de uma classe, no código, faz
 o mesmo. Nomes dentro de textos, como `'App\\Produto'`, não mudam.
 
+### O painel da página
+
+O F5 mostra o site à direita do editor, com voltar, avançar, recarregar, o endereço, fechar e abrir no navegador. Fechar o painel para o
+servidor. Ele tem 1024 px quando ainda sobra espaço para o editor, e 40% da janela nas outras; a borda pode ser arrastada, e dois cliques
+nela voltam ao tamanho de costume. Com a página em foco, F12 abre as ferramentas do desenvolvedor. O painel guarda os seus próprios cookies,
+separados do navegador.
+
+### HTML, CSS e JavaScript
+
+Nos `.html`, `.css` e `.js`, e também dentro dos `.php` e `.tphp`: sugestões, explicação ao passar o mouse, parâmetros, cores, erros em
+Problemas, F2 e Ctrl + clique. Em `class=""` aparecem as classes dos `.css` do projeto, em `href=""` e `src=""` os arquivos, e as funções dos
+`.js` valem em todas as páginas. As tags se fecham sozinhas. O F2 de uma função usada em vários arquivos muda os `.js` e as páginas abertas:
+uma página fechada não é alterada.
+
 ## Configurar o projeto
 
 `tphp.json`, na pasta do projeto (opcional):
@@ -67,7 +82,7 @@ o mesmo. Nomes dentro de textos, como `'App\\Produto'`, não mudam.
 { "servidor": { "porta": 8000, "pasta": "public", "tipo": "ui" } }
 ```
 
-Com `"tipo": "api"`, o F5 não abre o navegador. Os acessos, os erros e os avisos do hot reload aparecem só na Saída.
+Com `"tipo": "api"`, o F5 não abre o painel. Os acessos, os erros e os avisos do hot reload aparecem só na Saída.
 
 Sem ele, usa a porta 8000 e a pasta `public`, se existir.
 
@@ -136,9 +151,28 @@ O `vendor` também fica de fora. Em um site, rode `composer install --no-dev` no
 
 A `dist` não vai para o Git, e o que você puser nela não é apagado. Se já existe uma `dist` de outra ferramenta, a IDE avisa e não mexe.
 
+## Publicar um projeto
+
+**Executar > Publicar projeto** prepara o GitHub Actions para mandar o site à hospedagem, por SSH, a cada envio ao Git.
+
+1. Preencha os dados do **Acesso SSH** da hospedagem e o PHP que ela usa.
+2. **Gerar certificado** cria um par de chaves. A pública vai no painel da hospedagem; a privada, só no GitHub.
+3. Confira as variáveis do `.env` da hospedagem. A chave privada aparece na lista, mas nunca vai no `.env`.
+4. **Salvar** grava `.github/workflows/publicar.yml`, sem senhas nem dados do servidor.
+5. **Salvar e publicar** mostra o que vai, grava os secrets no GitHub, faz o commit e envia, com o login que o Git já tem. Para fazer à mão, os
+   links copiam cada valor.
+
+Ao salvar, o `.gitignore` ganha `.env` e `.env.*`, menos o `.env.example`. Se um `.env` já está no Git, nada é enviado.
+
+O que você preenche fica em `%APPDATA%\PHPTypes\sites.json`, cifrado pelo Windows, fora do projeto. O PHP não lê o `.env` sozinho: o projeto precisa de uma
+biblioteca, como a `vlucas/phpdotenv`.
+
+A publicação deixa a pasta do site igual ao projeto e apaga o resto, menos `.env`, `storage`, `logs`, `uploads`, `.well-known` e `cgi-bin`. Por isso, na
+primeira vez, ela para se a pasta já tem outros arquivos. O `.htaccess`, se o projeto não tem um, leva os acessos à pasta `public` e fecha o resto.
+
 ## Publicar um pacote
 
-**Publicar…**, no painel do Composer ou no menu Executar, compila tudo, grava nome e descrição no
+**Publicar pacote**, no menu Executar, ou **Publicar…**, no painel do Composer, abre uma aba. Ela compila tudo, grava nome e descrição no
 `composer.json` e publica. Com erro de tipo, nada é publicado.
 
 - **Packagist**: guarda as mudanças em um commit, cria a tag da versão e envia as duas coisas ao GitHub. O ramo, como `main`, leva só o que
@@ -161,6 +195,9 @@ não saem da máquina: no zip ficam de fora e, no Git, a publicação para e avi
 - `npm run test:publicar` publica em uma pasta e em um repositório local, e instala em outro projeto
 - `npm run test:varios` abre vários projetos e roda dois ao mesmo tempo
 - `npm run test:novo` cria projetos dos dois tipos e muda as configurações; precisa de internet
+- `npm run test:site` confere a aba Publicar projeto, as chaves e os passos do GitHub Actions, sem uma hospedagem
+- `npm run test:navegador` confere o painel da página: endereço, voltar, tamanho e fechar
+- `npm run test:web` confere HTML, CSS e JavaScript, nos arquivos deles e dentro do PHP
 - `npm run test:dicas` confere a assinatura, as referências, o Ctrl + clique e o minimapa
 
 ## Licença

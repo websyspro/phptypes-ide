@@ -16,7 +16,10 @@
     "test:recarga": "electron testes/recarga.js",
     "test:scripts": "electron testes/scripts.js",
     "test:varios": "electron testes/varios.js",
-    "test:dicas": "electron testes/dicas.js"
+    "test:dicas": "electron testes/dicas.js",
+    "test:site": "electron testes/site.js",
+    "test:navegador": "electron testes/navegador.js",
+    "test:web": "electron testes/web.js"
   },
   "dependencies": {
     "monaco-editor": "^0.52.2",

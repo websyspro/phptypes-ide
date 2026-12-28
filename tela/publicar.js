@@ -1,24 +1,67 @@
 'use strict';
-/* global ponte, $, criar, tentar, recado, projeto, guardarErros, mostrarProblemas, mostrarPainel, salvarTudo, desenharArvore  */
+/* global ponte, $, criar, tentar, recado, projeto, projetos, variosProjetos, usarProjeto, voltarAoArquivo, deixarSo, desenharAbas, guardarErros, mostrarProblemas, mostrarPainel, salvarTudo, desenharArvore */
 
 let publicando = false;
-let pacote = null; // o que ponte.situacaoDoPacote() respondeu
+let pacote = null; // a aba de Publicar pacote: a pasta do projeto e o que ponte.situacaoDoPacote() respondeu
+let pacoteMexido = false; // a pessoa já escreveu algo na aba
+
+const pacoteNaFrente = () => !$('publicar').hidden;
+const nomeDoPacote = () => `Publicar pacote${variosProjetos() ? ` de ${projetos.get(pacote.pasta)?.nome}` : ''}`;
 
 async function abrirPublicar() {
+    if (publicando) {
+        return mostrarPacote(true);
+    }
     await salvarTudo();
-    pacote = await ponte.situacaoDoPacote();
+    const { pasta } = projeto;
+    if (pacote?.pasta !== pasta) {
+        pacoteMexido = false;
+    }
+    pacote = { pasta, ...await ponte.situacaoDoPacote(pasta) };
+    pacoteMexido || preencherPacote();
+    mudarDestino();
+    avisarPublicar(pacote.avisos.join('\n'));
+    mostrarPacote(true);
+    $(pacote.nome === '' ? 'pub-nome' : 'pub-versao').focus();
+}
+
+function preencherPacote() {
     $('pub-nome').value = pacote.nome;
     $('pub-descricao').value = pacote.descricao;
     $('pub-pasta').value = pacote.zip.pasta;
-    $('pub-repositorio').value = '';
+    $('pub-repositorio').value = $('pub-versao').value = '';
     // Sem GitHub no projeto, o caminho mais curto é a pasta.
     $('publicar').querySelector(`[value=${pacote.git.origem ? 'packagist' : 'zip'}]`).checked = true;
-    $('pub-versao').value = '';
-    mudarDestino();
-    avisarPublicar(pacote.avisos.join('\n'));
-    $('publicar').showModal();
-    ponte.escurecerBotoes(true);
-    $(pacote.nome === '' ? 'pub-nome' : 'pub-versao').focus();
+}
+
+/** Mostra a aba por cima do editor, ou volta para ele. A aba continua. */
+function mostrarPacote(mostrar) {
+    if (mostrar) {
+        deixarSo('publicar');
+        usarProjeto(projetos.get(pacote.pasta));
+    }
+    $('publicar').hidden = !mostrar;
+    desenharAbas();
+}
+
+function podeFecharPacote() {
+    if (publicando) {
+        recado('Espere a publicação terminar.');
+    }
+    return !publicando;
+}
+
+function fecharPacote() {
+    if (podeFecharPacote()) {
+        tirarPacote();
+    }
+}
+
+function tirarPacote() {
+    pacote = null;
+    pacoteMexido = false;
+    mostrarPacote(false);
+    voltarAoArquivo();
 }
 
 const destinoEscolhido = () => $('publicar').querySelector('[name=destino]:checked').value;
@@ -53,13 +96,16 @@ function avisarPublicar(texto, erro = false) {
 
 function ocuparPublicar(ocupado) {
     publicando = ocupado;
-    $('publicar').querySelector('fieldset').disabled = $('pub-enviar').disabled = $('pub-cancelar').disabled = ocupado;
+    $('publicar').querySelector('fieldset').disabled = $('pub-enviar').disabled = $('pub-fechar').disabled = ocupado;
 }
 
 async function publicar() {
     ocuparPublicar(true);
     avisarPublicar('Conferindo…');
+    const { pasta } = pacote;
+    let publicado = null;
     try {
+        await salvarTudo();
         const r = await ponte.publicarPacote({
             destino: destinoEscolhido(),
             nome: $('pub-nome').value.trim(),
@@ -67,20 +113,23 @@ async function publicar() {
             versao: $('pub-versao').value.trim().replace(/^v(?=\d)/, ''),
             repositorio: $('pub-repositorio').value.trim(),
             pastaDeZips: $('pub-pasta').value.trim(),
-        });
-        $('publicar').close();
-        guardarErros(projeto.pasta, r.erros ?? []);
+        }, pasta);
+        guardarErros(pasta, r.erros ?? []);
         mostrarProblemas();
         if (r.erros) {
             mostrarPainel('problemas');
-            recado(r.erros.length === 1 ? 'O projeto tem 1 erro. Nada foi publicado.' : `O projeto tem ${r.erros.length} erros. Nada foi publicado.`);
+            avisarPublicar(r.erros.length === 1 ? 'O projeto tem 1 erro. Nada foi publicado.' : `O projeto tem ${r.erros.length} erros. Nada foi publicado.`, true);
         } else {
-            contarPublicado(r);
+            publicado = r;
         }
     } catch (e) {
         avisarPublicar(e.message, true);
     } finally {
         ocuparPublicar(false);
+        if (publicado) {
+            tirarPacote();
+            contarPublicado(publicado);
+        }
         tentar(desenharArvore);
     }
 }
@@ -114,17 +163,16 @@ function ligarPublicar() {
         const pasta = await ponte.escolherOnde($('pub-pasta').value, 'Onde guardar os pacotes?');
         if (pasta) {
             $('pub-pasta').value = pasta;
+            pacoteMexido = true;
         }
     });
+    $('publicar').querySelector('form').oninput = () => { pacoteMexido = true; };
     $('publicar').querySelector('form').onsubmit = (e) => {
         e.preventDefault();
         if (!publicando) {
             publicar();
         }
     };
-    $('publicar').addEventListener('close', () => ponte.escurecerBotoes(false));
-    $('publicar').addEventListener('cancel', (e) => publicando && e.preventDefault());
-    $('publicar').addEventListener('keydown', (e) => e.key === 'Escape' && publicando && e.preventDefault());
-    $('pub-cancelar').onclick = () => $('publicar').close();
+    $('pub-fechar').onclick = fecharPacote;
     ponte.ao('etapa', (texto) => publicando && avisarPublicar(texto));
 }

@@ -68,6 +68,12 @@ class Publicador {
         };
     }
 
+    /** O ramo em que a pessoa está. Sem Git ou fora de um ramo, main. */
+    async ramo(pasta) {
+        const { codigo, saida } = acharGit() ? await this.git(pasta, ['symbolic-ref', '--short', 'HEAD'], true) : {};
+        return codigo === 0 ? saida.trim() : 'main';
+    }
+
     /** @returns {Promise<string[]>} arquivos que entrariam em um commit agora, sem os .php gerados */
     async mudancas(pasta) {
         const { saida } = await this.git(pasta, ['status', '--porcelain', '-z', '--no-renames', '--untracked-files=all']);
@@ -156,13 +162,7 @@ class Publicador {
     }
 
     async enviar(pasta, { nome, versao, repositorio }, { novo, ramo, tag, noPackagist }) {
-        const vendor = await this.git(pasta, ['check-ignore', '--quiet', 'vendor/x'], true);
-        const vendorGuardado = await this.git(pasta, ['ls-files', '--', 'vendor']);
-        if (vendor.codigo !== 0 && vendorGuardado.saida === '') {
-            const caminho = path.join(pasta, '.gitignore');
-            const antes = fs.existsSync(caminho) ? fs.readFileSync(caminho, 'utf8') : '';
-            fs.writeFileSync(caminho, `${antes}${antes === '' || antes.endsWith('\n') ? '' : '\n'}/vendor/\n`);
-        }
+        await this.ignorarVendor(pasta);
         const mudancas = await this.mudancas(pasta);
         const segredo = mudancas.find((m) => SEGREDO.test(path.posix.basename(m)) && fs.existsSync(path.join(pasta, m)));
         if (segredo) {
@@ -173,7 +173,7 @@ class Publicador {
             await this.git(pasta, ['remote', 'add', 'origin', repositorio]);
         }
         this.etapa('Guardando as mudanças…');
-        await this.guardar(pasta, versao);
+        await this.guardar(pasta, `Versão ${versao}`);
         await this.git(pasta, ['tag', '-a', tag, '-m', `Versão ${versao}`, await this.commitDaDist(pasta, versao)]);
         this.etapa('Enviando para o repositório…');
         try {
@@ -187,8 +187,52 @@ class Publicador {
         return { destino: 'packagist', nome, versao, cadastrado: noPackagist === undefined ? null : noPackagist !== null };
     }
 
+    /** Se o vendor já está no Git, foi a pessoa que quis. */
+    async ignorarVendor(pasta) {
+        const vendor = await this.git(pasta, ['check-ignore', '--quiet', 'vendor/x'], true);
+        const vendorGuardado = await this.git(pasta, ['ls-files', '--', 'vendor']);
+        if (vendor.codigo !== 0 && vendorGuardado.saida === '') {
+            const caminho = path.join(pasta, '.gitignore');
+            const antes = fs.existsSync(caminho) ? fs.readFileSync(caminho, 'utf8') : '';
+            fs.writeFileSync(caminho, `${antes}${antes === '' || antes.endsWith('\n') ? '' : '\n'}/vendor/\n`);
+        }
+    }
+
+    // O projeto, para o GitHub Actions mandar à hospedagem.
+
+    /** Para antes de enviar de fora de um ramo, ou um arquivo com senhas, novo ou que já estava no Git. */
+    async conferirProjeto(pasta) {
+        if ((await this.git(pasta, ['symbolic-ref', '--quiet', 'HEAD'], true)).codigo !== 0) {
+            throw new Error('O repositório não está em nenhum ramo. No terminal: git switch main');
+        }
+        const nomes = async (qual) => (await this.git(pasta, ['ls-files', '-z', ...qual])).saida.split('\0')
+            .filter((nome) => SEGREDO.test(path.posix.basename(nome)) && fs.existsSync(path.join(pasta, nome)));
+        const guardado = (await nomes(['--cached'])).find((nome) => path.posix.basename(nome).toLowerCase().startsWith('.env'));
+        if (guardado) {
+            throw new Error(`${guardado} já está no Git, e nada foi enviado. No terminal: git rm --cached "${guardado}". Se ele já foi para o GitHub, troque as senhas: elas continuam no histórico.`);
+        }
+        const [novo] = await nomes(['--others', '--exclude-standard']);
+        if (novo) {
+            throw new Error(`${novo} pode ter senhas e iria para o repositório. Coloque no .gitignore e tente de novo.`);
+        }
+    }
+
+    /** @returns {Promise<boolean>} false se o GitHub já tinha tudo */
+    async enviarProjeto(pasta, ramo) {
+        this.etapa('Guardando as mudanças…');
+        await this.guardar(pasta, 'Publica o projeto');
+        const atual = (await this.git(pasta, ['rev-parse', 'HEAD'])).saida.trim();
+        const noGitHub = (await this.git(pasta, ['ls-remote', 'origin', `refs/heads/${ramo}`])).saida.split('\t')[0];
+        if (atual === noGitHub) {
+            return false;
+        }
+        this.etapa('Enviando para o GitHub…');
+        await this.git(pasta, ['push', '--set-upstream', 'origin', `HEAD:refs/heads/${ramo}`]);
+        return true;
+    }
+
     /** O ramo leva só o que a pessoa escreveu: os .php gerados saem do Git, mas continuam na pasta. */
-    async guardar(pasta, versao) {
+    async guardar(pasta, mensagem) {
         await this.git(pasta, ['add', '--all']);
         const { saida } = await this.git(pasta, ['ls-files', '-z']);
         const gerados = saida.split('\0').filter((nome) => ehGerado(pasta, nome));
@@ -197,7 +241,7 @@ class Publicador {
         }
         const igual = await this.git(pasta, ['diff', '--cached', '--quiet'], true);
         if (igual.codigo !== 0) {
-            await this.git(pasta, ['commit', '--quiet', '-m', `Versão ${versao}`]);
+            await this.git(pasta, ['commit', '--quiet', '-m', mensagem]);
         }
     }
 

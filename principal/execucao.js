@@ -15,7 +15,7 @@ const PORTA_PADRAO = 8000;
 const MUITOS = 10; // a partir daqui, compilar a pasta toda é mais rápido
 const CONEXAO = /^\[[^\]]+\] \S+:\d+ (Accepted|Closing|Closed without sending a request.*)$/;
 
-/** O F5: compila os .tphp, sobe o "php -S" e abre o navegador, que se atualiza quando os arquivos mudam. */
+/** O F5: compila os .tphp, sobe o "php -S" e mostra a página, que se atualiza quando os arquivos mudam. */
 class Execucao {
     /** @param {(porta: number) => ?string} quemUsa o outro projeto da janela que usa a porta */
     constructor(avisar, quemUsa) {
@@ -71,7 +71,7 @@ class Execucao {
         if (ehApi) {
             this.escrever(`A API está em ${this.endereco}\n`);
         } else {
-            this.abrirNavegador();
+            this.mostrarPagina();
         }
         return { ok: true };
     }
@@ -225,6 +225,14 @@ class Execucao {
         await this.recarga.fechar();
     }
 
+    /** No painel ao lado do editor. */
+    mostrarPagina() {
+        if (this.endereco && !process.env.PHPTYPES_SEM_NAVEGADOR) {
+            this.avisar('pagina', { endereco: this.endereco + (this.pagina ?? '/') });
+        }
+    }
+
+    /** No navegador da pessoa. */
     abrirNavegador() {
         if (this.endereco && !process.env.PHPTYPES_SEM_NAVEGADOR) {
             shell.openExternal(this.endereco + (this.pagina ?? '/'));
@@ -339,4 +347,4 @@ function responde(porta) {
     });
 }
 
-module.exports = { Execucao, compilar, preparar, responde };
+module.exports = { lerConfiguracao, Execucao, compilar, preparar, responde };
