@@ -35,6 +35,7 @@ fs.writeFileSync(path.join(copia, 'montagem.json'), JSON.stringify({
     win: { target: [{ target: 'nsis', arch: ['x64'] }], icon: 'montar/icone.png' },
     nsis: {
         oneClick: false, perMachine: false, allowToChangeInstallationDirectory: true, deleteAppDataOnUninstall: false,
+        createDesktopShortcut: false, include: 'montar/instalador.nsh', // quem cria é a última tela, se a pessoa quiser
         installerLanguages: ['pt_BR'], language: '1046', artifactName: 'PHPTypes-Instalador-${version}.${ext}',
     },
 }, null, 2));
