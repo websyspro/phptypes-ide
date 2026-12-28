@@ -62,6 +62,17 @@ async function testar() {
     await espera('voltam os projetos da última vez', `${raizes} === 'site,api' && projeto.nome === 'site'`);
     assert.strictEqual(await pagina('site'), null, 'o servidor ligou sozinho');
 
+    // Sem trocar de projeto antes: o botão tem que falar com o que está na tela, e não com o último que abriu.
+    const ligarEParar = async (nome) => {
+        await js("$('rodar').click()");
+        await espera(`${nome}: Play liga o site`, "projeto.servidor !== null && !projeto.rodando");
+        assert.strictEqual(await pagina('site'), 'site');
+        await js("$('rodar').click()");
+        await espera(`${nome}: Stop para o site`, "projeto.servidor === null", 4);
+        assert.strictEqual(await pagina('site'), null, 'o servidor continuou ligado');
+    };
+    await ligarEParar('ao abrir a IDE');
+
     // O atual é o do arquivo aberto.
     await abrir('api', 'index.tphp');
     await espera('o arquivo muda o projeto atual', "projeto.nome === 'api' && /api/.test($('rodar').title) && document.title.startsWith('api')");
@@ -231,6 +242,12 @@ async function testar() {
     await espera('todos parados', async () => await pagina('outro') === null);
     await js(`abrirPasta(${caminho('site')})`);
     await espera('abre de novo', `${raizes} === 'site' && !$('trabalho').hidden && !$('rodar').disabled && !$('versao').hidden`);
+    await js(`abrirPasta(${caminho('site')})`);
+    await espera('reabre a mesma pasta', 'projetos.get(projeto.pasta) === projeto');
+    await js("$('rodar').click()");
+    await espera('Play liga a reaberta', "projeto.servidor !== null && !projeto.rodando");
+    await js("$('rodar').click()");
+    await espera('Stop para a reaberta', async () => await js('projeto.servidor === null') && await pagina('site') === null);
 }
 
 app.on('web-contents-created', (_, conteudo) => {

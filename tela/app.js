@@ -1098,7 +1098,7 @@ function mostrarPosicao() {
 
 const ATALHOS = {
     'F5': () => rodar(),
-    'shift+F5': () => projeto && ponte.parar(),
+    'shift+F5': () => projeto && ponte.parar(projeto.pasta),
     'ctrl+s': () => (siteNaFrente() ? $('site-enviar').click() : fichaNaFrente() ? !ficha.novo && $('ficha-enviar').click() : ativo && salvar(abertos.get(ativo))),
     'ctrl+w': () => {
         const daIde = abasDaIde().find(({ id }) => id === abaNaFrente());

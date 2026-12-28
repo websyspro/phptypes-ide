@@ -53,7 +53,7 @@ function entrar({ pasta, nome }) {
     const novo = { pasta, nome, servidor: null, rodando: false, scripts: [], saida: [] };
     projetos.set(pasta, novo);
     expandidas.add(pasta);
-    if (projeto === null || !projetos.has(projeto.pasta)) {
+    if (projeto === null || projetos.get(projeto.pasta) !== projeto) { // a mesma pasta, reaberta, é outro projeto
         usarProjeto(novo);
     } else {
         mostrarProjeto();
@@ -290,7 +290,7 @@ function ligarProjetos() {
     $('adicionar-pasta').onclick = () => tentar(() => adicionarPasta());
     $('saida-de').onchange = () => mostrarSaida(projetos.get($('saida-de').value));
     $('endereco').onclick = () => tentar(() => ponte.mostrarPagina());
-    $('rodar').onclick = () => (projeto.servidor === null ? rodar() : tentar(() => ponte.parar()));
+    $('rodar').onclick = () => (projeto.servidor === null ? rodar() : tentar(() => ponte.parar(projeto.pasta)));
     ponte.ao('saida', escrever);
     ponte.ao('scripts', mostrarScripts);
     ponte.ao('servidor', mudouServidor);

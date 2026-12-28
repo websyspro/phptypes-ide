@@ -138,8 +138,10 @@ async function abrirProjeto(pasta) {
         quemUsa: (porta) => [...projetos.values()].find((o) => o.execucao.endereco?.endsWith(`:${porta}`))?.nome ?? null,
     });
     p.execucao.ligarRecarga(preferencias.recarga);
+    if (!projetos.has(atual)) {
+        atual = pasta; // mais um projeto na janela não troca o atual, como na tela
+    }
     projetos.set(pasta, p);
-    atual = pasta;
     p.iniciarTphp();
     preferencias.lembrarPasta(pasta);
     preferencias.abertas = [...projetos.keys()];

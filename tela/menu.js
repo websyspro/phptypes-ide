@@ -82,7 +82,7 @@ const MENUS = {
         const comTipos = comProjeto() && await ponte.temTipos();
         return [
             ['Compilar e rodar', () => rodar(), 'F5', comProjeto],
-            ['Parar servidor', () => ponte.parar(), 'Shift+F5', () => comProjeto() && projeto.servidor !== null],
+            ['Parar servidor', () => ponte.parar(projeto.pasta), 'Shift+F5', () => comProjeto() && projeto.servidor !== null],
             ['Abrir no navegador', () => ponte.abrirNoNavegador(), '', () => comProjeto() && projeto.servidor !== null],
             await itemDoHotReload(),
             null,
