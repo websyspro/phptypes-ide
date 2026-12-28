@@ -10,6 +10,19 @@ let consulta = 0;
 /** Os pacotes têm uma aba aberta? Ela continua quando outra fica na frente. */
 let abaDosPacotes = false;
 
+/** Um projeto TypeScript usa o npm nesta mesma aba. */
+const gerente = () => (projeto?.node ? 'npm' : 'Composer');
+const nomeDosPacotes = () => `Pacotes do ${gerente()}`;
+
+function nomearPacotes() {
+    $('abrir-composer').lastChild.textContent = gerente();
+    $('abrir-composer').title = nomeDosPacotes();
+    $('composer').setAttribute('aria-label', nomeDosPacotes());
+    $('busca').placeholder = `Procurar pacotes, como ${projeto?.node ? 'zod' : 'monolog'}`;
+    $('abrir-publicar').hidden = Boolean(projeto?.node);
+    abaDosPacotes && desenharAbas();
+}
+
 function abrirComposer(abrir) {
     if (abrir === !$('composer').hidden) {
         return;
@@ -75,6 +88,14 @@ async function desenharPacotes() {
     const { temComposer, usa, pacotes } = dados;
     $('procura').hidden = !temComposer;
     desenharAchados(pacotes);
+    if (!temComposer && projeto.node) {
+        area.replaceChildren(
+            criar('h2', { textContent: 'O Node.js não está nesta máquina' }),
+            aviso('O npm vem junto com ele. Depois de instalar, abra a IDE de novo.'),
+            botaoDe('Abrir nodejs.org', () => window.open('https://nodejs.org/pt'), true),
+        );
+        return;
+    }
     if (!temComposer) {
         area.replaceChildren(
             criar('h2', { textContent: 'O Composer não está nesta máquina' }),
@@ -86,14 +107,14 @@ async function desenharPacotes() {
     if (pacotes.length === 0) {
         area.replaceChildren(aviso(usa
             ? 'O projeto ainda não tem pacotes. Procure um acima.'
-            : 'O projeto ainda não usa o Composer. Ao instalar o primeiro pacote, o composer.json é criado.'));
+            : `O projeto ainda não usa o ${gerente()}. Ao instalar o primeiro pacote, o ${projeto.node ? 'package' : 'composer'}.json é criado.`));
         return;
     }
 
     const faltam = pacotes.filter((p) => !p.versao).length;
     const titulo = criar('h2', {}, variosProjetos() ? `Pacotes de ${projeto.nome}` : 'Pacotes do projeto', criar('small', { textContent: resumo(pacotes, faltam) }));
     if (faltam > 0) {
-        titulo.append(botaoDe('Instalar tudo', () => trabalhar('Instalando os pacotes…', ponte.instalarPacotes), true));
+        titulo.append(botaoDe('Instalar tudo', () => trabalhar('Instalando os pacotes…', () => ponte.instalarPacotes()), true));
     }
     area.replaceChildren(titulo, ...pacotes.map(linhaDoPacote));
 }
@@ -159,7 +180,7 @@ function desenharAchados(pacotes) {
 }
 
 async function instalar(nome) {
-    const primeiro = !(await ponte.pacotes()).pacotes.some((p) => p.versao);
+    const primeiro = !projeto.node && !(await ponte.pacotes()).pacotes.some((p) => p.versao);
     const dev = $('so-dev').checked;
     if (await trabalhar(`Instalando ${nome}…`, () => ponte.adicionarPacote(nome, dev)) && primeiro) {
         recado("Para usar os pacotes, o seu index precisa ter:\n\nrequire __DIR__ . '/vendor/autoload.php';\n\nSe ele estiver em uma subpasta, como public, use '/../vendor/autoload.php'.");
@@ -167,11 +188,10 @@ async function instalar(nome) {
 }
 
 /** Faz uma mudança por vez, com andamento e botão de cancelar. */
-async function trabalhar(texto, mudar) {
+async function trabalhar(texto, mudar, p = projeto) {
     if (trabalhando) {
         return false;
     }
-    const p = projeto;
     trabalhando = true;
     consulta++;
     $('andamento').hidden = false;

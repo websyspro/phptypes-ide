@@ -1,9 +1,9 @@
 'use strict';
 /* global ponte, $, criar, tentar, recado, icone, abertos, ativo, editor, selecionada:writable, expandidas, errosDoF5:writable, dentroDe, nomeDe, pastaDe, estaSujo, ehTphp,
    avisarAbertura, ativar, descartar, resolverSujos, desenharArvore, desenharAbas, mostrarProblemas, mostrarPainel, mostrarPhp, rodar, comandoRodando,
-   ficha, fichaNaFrente, podeFecharFicha, tirarFicha, mostrarFicha, site, podeFecharSite, tirarSite, tirarNavegador, pacote, podeFecharPacote, tirarPacote, fecharComposer, abaNaFrente, atualizarPainel, refazerBusca, atualizarGit, atualizarDocker, atualizarRotas */
+   ficha, fichaNaFrente, podeFecharFicha, tirarFicha, mostrarFicha, site, podeFecharSite, tirarSite, tirarNavegador, pacote, podeFecharPacote, tirarPacote, fecharComposer, nomearPacotes, abaNaFrente, atualizarPainel, refazerBusca, atualizarGit, atualizarDocker, atualizarRotas */
 
-/** pasta => { pasta, nome, servidor, rodando, scripts, saida }, na ordem da lista. servidor: o endereço, se está ligado */
+/** pasta => { pasta, nome, node, servidor, ligado, rodando, scripts, saida }, na ordem da lista. node: é TypeScript. servidor: o endereço; um programa sem página fica ligado e não tem */
 const projetos = new Map();
 let projeto = null; // o do arquivo na tela: é o do F5, do Composer e da versão do PHP
 let naSaida = null; // o que a aba Saída mostra
@@ -49,8 +49,8 @@ async function adicionarPasta(pasta) {
     await Promise.all([desenharArvore(), mostrarPhp(true)]);
 }
 
-function entrar({ pasta, nome }) {
-    const novo = { pasta, nome, servidor: null, rodando: false, scripts: [], saida: [] };
+function entrar({ pasta, nome, node }) {
+    const novo = { pasta, nome, node, servidor: null, ligado: false, rodando: false, scripts: [], saida: [] };
     projetos.set(pasta, novo);
     expandidas.add(pasta);
     if (projeto === null || projetos.get(projeto.pasta) !== projeto) { // a mesma pasta, reaberta, é outro projeto
@@ -155,6 +155,7 @@ function voltarAoArquivo() {
 function mostrarProjeto() {
     $('caixa').hidden = $('abrir-composer').hidden = projeto === null;
     $('versao').hidden ||= projeto === null;
+    nomearPacotes();
     $('pesquisa').placeholder = variosProjetos() ? 'Pesquisar nos projetos' : `Pesquisar em ${projeto?.nome}`;
     document.title = projeto === null ? 'PHPTypes' : `${projeto.nome} - PHPTypes`;
     mostrarServidores();
@@ -178,13 +179,13 @@ function guardarErros(pasta, erros) {
 // ---------- Servidores e scripts ----------
 
 function mostrarServidores() {
-    const { servidor = null, rodando = false, nome } = projeto ?? {};
+    const { servidor = null, ligado = false, rodando = false, nome, node } = projeto ?? {};
     const doNome = variosProjetos() ? ` ${nome}` : '';
-    const [acao, atalho] = servidor === null ? [`Compilar e rodar${doNome}`, 'F5'] : [`Parar o servidor${doNome && ` de${doNome}`}`, 'Shift+F5'];
+    const [acao, atalho] = !ligado ? [`${node ? 'Rodar' : 'Compilar e rodar'}${doNome}`, 'F5'] : [`Parar o servidor${doNome && ` de${doNome}`}`, 'Shift+F5'];
     $('endereco').hidden = servidor === null;
     $('endereco').textContent = servidor?.replace('http://', '') ?? '';
     $('rodar').disabled = projeto === null || rodando;
-    $('rodar').classList.toggle('ligado', servidor !== null);
+    $('rodar').classList.toggle('ligado', ligado);
     $('rodar').title = `${acao} (${atalho})`;
     $('rodar').setAttribute('aria-label', acao);
     for (const linha of $('arvore').querySelectorAll('.raiz')) {
@@ -205,17 +206,20 @@ function controlesDoServidor(p) {
         b.setAttribute('aria-label', titulo);
         return b;
     };
-    return criar('div', { className: 'do-servidor' }, ...(p.servidor === null
+    return criar('div', { className: 'do-servidor' }, ...(!p.ligado
         ? [botao('ligar', `Rodar ${p.nome}`, () => rodar(false, p), icone('rodar'))]
-        : [botao('porta', `Mostrar ${p.nome}`, () => ponte.mostrarPagina(p.pasta), p.servidor.split(':').pop()),
+        : [...(p.servidor ? [botao('porta', `Mostrar ${p.nome}`, () => ponte.mostrarPagina(p.pasta), p.servidor.split(':').pop())] : []),
             botao('desligar', `Parar o servidor de ${p.nome}`, () => ponte.parar(p.pasta), icone('parar'))]));
 }
 
-function mudouServidor({ pasta, endereco }) {
+function mudouServidor({ pasta, endereco, ligado = endereco !== null, falhou = false }) {
     const p = projetos.get(pasta);
     if (p) {
         p.servidor = endereco;
+        p.ligado = ligado;
         mostrarServidores();
+        falhou && mostrarSaida(p);
+        falhou && recado(`${p.nome} parou com erro. Veja os detalhes em Saída.`);
     }
     endereco === null && tirarNavegador(pasta); // também o de um projeto que já saiu da janela
 }
@@ -293,7 +297,7 @@ function ligarProjetos() {
     $('adicionar-pasta').onclick = () => tentar(() => adicionarPasta());
     $('saida-de').onchange = () => mostrarSaida(projetos.get($('saida-de').value));
     $('endereco').onclick = () => tentar(() => ponte.mostrarPagina());
-    $('rodar').onclick = () => (projeto.servidor === null ? rodar() : tentar(() => ponte.parar(projeto.pasta)));
+    $('rodar').onclick = () => (!projeto.ligado ? rodar() : tentar(() => ponte.parar(projeto.pasta)));
     ponte.ao('saida', escrever);
     ponte.ao('scripts', mostrarScripts);
     ponte.ao('servidor', mudouServidor);

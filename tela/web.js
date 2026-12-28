@@ -40,6 +40,11 @@ function ligarWeb(php, html, [modoHtml, modoCss, modoJs]) {
     ts.javascriptDefaults.setCompilerOptions({
         ...ts.javascriptDefaults.getCompilerOptions(), target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.NodeJs,
     });
+    // Sem conhecer os pacotes do projeto, os tipos dariam erro em todo import: por enquanto, só a escrita é conferida.
+    ts.typescriptDefaults.setCompilerOptions({
+        ...ts.typescriptDefaults.getCompilerOptions(), target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.NodeJs, jsx: ts.JsxEmit.ReactJSX,
+    });
+    ts.typescriptDefaults.setDiagnosticsOptions({ noSemanticValidation: true, noSyntaxValidation: false });
     // Estes dois são feitos aqui, para irem até os arquivos fechados.
     ts.javascriptDefaults.setModeConfiguration({ ...ts.javascriptDefaults.modeConfiguration, definitions: false, rename: false });
     opcoesHtml.htmlDefaults.setModeConfiguration({ ...opcoesHtml.htmlDefaults.modeConfiguration, links: false });

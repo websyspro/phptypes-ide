@@ -6,34 +6,35 @@ const { execFile, spawnSync } = require('child_process');
 
 const CORES = /\x1b\[[0-9;?]*[A-Za-z]/g;
 
-/** Os scripts do composer.json em andamento. Só roda o que a pessoa escolheu no menu. */
+/** Os scripts do composer.json, ou do package.json, em andamento. Só roda o que a pessoa escolheu no menu. */
 class Scripts {
     /**
-     * @param {import('./composer').Composer} composer
+     * @param {import('./gerente').Gerente} gerente o Composer ou o npm
+     * @param {string} arquivo onde ficam os scripts
      * @param {(aviso: string, dados: any) => void} avisar recebe 'saida' e 'scripts'
      */
-    constructor(composer, avisar) {
-        this.composer = composer;
+    constructor(gerente, arquivo, avisar) {
+        this.gerente = gerente;
+        this.arquivo = arquivo;
         this.avisar = avisar;
         this.processos = new Map(); // nome => processo
     }
 
-    /** @param {string} pasta onde está o composer.json */
-    rodar(php, pasta, nome) {
-        const { scripts } = JSON.parse(fs.readFileSync(path.join(pasta, 'composer.json'), 'utf8').replace(/^\ufeff/, ''));
+    /** @param {string} pasta onde está o arquivo dos scripts */
+    rodar(executavel, pasta, nome) {
+        const { scripts } = JSON.parse(fs.readFileSync(path.join(pasta, this.arquivo), 'utf8').replace(/^\ufeff/, ''));
         if (!Object.hasOwn(scripts ?? {}, nome)) {
-            throw new Error(`O composer.json não tem o script ${nome}.`);
+            throw new Error(`O ${this.arquivo} não tem o script ${nome}.`);
         }
         if (this.processos.has(nome)) {
             throw new Error(`O script ${nome} já está rodando.`);
         }
-        // Um script pode ser um servidor, que não termina sozinho: sem limite de tempo.
         // O "php" escrito em um script é o mesmo do projeto.
-        const processo = this.composer.abrir(php, pasta, ['run-script', '--timeout=0', '--', nome], {
-            PATH: path.dirname(php) + path.delimiter + (process.env.PATH ?? ''),
+        const processo = this.gerente.abrir(executavel, pasta, this.gerente.argumentosDoScript(nome), {
+            PATH: path.dirname(executavel) + path.delimiter + (process.env.PATH ?? ''),
         });
         this.processos.set(nome, processo);
-        this.avisar('saida', `\n> composer ${nome}\n`);
+        this.avisar('saida', `\n> ${this.gerente.nome.toLowerCase()} ${this.gerente.nome === 'npm' ? 'run ' : ''}${nome}\n`);
         for (const saida of [processo.stdout, processo.stderr]) {
             saida.setEncoding('utf8').on('data', (d) => this.avisar('saida', d.replace(CORES, '')));
         }
@@ -49,7 +50,7 @@ class Scripts {
         this.avisar('scripts', { rodando: [...this.processos.keys()], falhou: null });
     }
 
-    /** O Composer abre outros programas; parar só ele deixaria um servidor ligado. */
+    /** O gerente abre outros programas; parar só ele deixaria um servidor ligado. */
     async parar(nome) {
         const processo = this.processos.get(nome);
         if (!processo) {

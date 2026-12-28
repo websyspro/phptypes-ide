@@ -24,6 +24,8 @@ O PHP pode ser baixado pela própria IDE.
 
 Dê dois cliques em `PHPTypes.cmd`. Para conhecer, abra a pasta `exemplo` e aperte F5.
 
+Uma pasta com `tsconfig.json` ou `package.json`, e nada de PHP, abre como projeto TypeScript: usa o Node.js e o npm da máquina, e o F5 roda o script `dev` ou `start`, ou o `index.ts`.
+
 | Tecla | O que faz |
 |---|---|
 | F5 | Salva, compila, sobe o `php -S` e mostra a página no painel ao lado |

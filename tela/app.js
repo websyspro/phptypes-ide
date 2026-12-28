@@ -1,12 +1,12 @@
 'use strict';
 /* global abrirBancos, abasDosBancos, ligarBancos, salvarSql, abrirRotas, abaDasRotas, mostrarRotas, fecharRotas, ligarRotas, salvarRotas, abrirDocker, abaDoDocker, mostrarDocker, fecharDocker, ligarDocker, abrirGit, atualizarGit, ligarGit, mudanca, mostrarMudanca, fecharMudanca, nomeDaMudanca, noEditor, itensDoArquivo, itensDoCaminho, menuDaAba, menuDoEditor, icone, selo, ponte, monaco, require, abrirComposer, ligarComposer, abrirNovo, ligarNovo,
    abrirPesquisa, ligarPesquisa, ligarMenus, salvarTudo, menuAberto, ligarPublicar, abrirMenuEm, ficha, criando, nomeDaFicha, fichaNaFrente, mostrarFicha, podeFecharFicha, fecharFicha, pacote, pacoteNaFrente, nomeDoPacote, mostrarPacote, podeFecharPacote, fecharPacote, site, siteMudou, siteNaFrente, nomeDoSite, mostrarSite, podeFecharSite, fecharSite, ligarSite, ligarNavegador, medirNavegador, ligarWeb, acompanharWeb, mudouWeb,
-   mudancasDaFicha, atualizarFicha, abaDosPacotes, fecharComposer, projetos, projeto, usarProjeto, donoDe, variosProjetos, mostrarServidores, mostrarSaida, guardarErros,
+   mudancasDaFicha, atualizarFicha, abaDosPacotes, nomeDosPacotes, trabalhar, fecharComposer, projetos, projeto, usarProjeto, donoDe, variosProjetos, mostrarServidores, mostrarSaida, guardarErros,
    reabrirNoTphp, tirarProjeto, noProjeto, mostrarEscolhaDaSaida, abrirPasta, comecar, ligarProjetos, ligarConteudo, abrirConteudo, mostrarFerramenta, desenharFerramentas, refazerBusca, abrirConfiguracoes, ligarDicas, refazerReferencias */
 
 const $ = (id) => document.getElementById(id);
 const LINGUAGENS = {
-    tphp: 'tphp', php: 'php', js: 'javascript', mjs: 'javascript', ts: 'typescript', json: 'json', css: 'css', scss: 'scss', less: 'less', cjs: 'javascript', svg: 'xml',
+    tphp: 'tphp', php: 'php', js: 'javascript', mjs: 'javascript', ts: 'typescript', mts: 'typescript', cts: 'typescript', tsx: 'typescript', jsx: 'javascript', json: 'json', css: 'css', scss: 'scss', less: 'less', cjs: 'javascript', svg: 'xml',
     html: 'html', htm: 'html', md: 'markdown', sql: 'sql', xml: 'xml', yml: 'yaml', yaml: 'yaml', ini: 'ini', sh: 'shell',
 };
 /** Tipos de sugestão do Language Server Protocol => nomes do Monaco. */
@@ -171,10 +171,10 @@ function linhaDe(item, nivel) {
 
 /** O que só a linha de um projeto tem. */
 const itensDoProjeto = (p) => [
-    p.servidor === null
-        ? ['Compilar e rodar', () => rodar(false, p), p === projeto ? 'F5' : '', () => !p.rodando]
+    !p.ligado
+        ? [p.node ? 'Rodar' : 'Compilar e rodar', () => rodar(false, p), p === projeto ? 'F5' : '', () => !p.rodando]
         : ['Parar servidor', () => ponte.parar(p.pasta), p === projeto ? 'Shift+F5' : ''],
-    ['Configurações do projeto…', noProjeto(p, abrirConfiguracoes)],
+    ...(p.node ? [] : [['Configurações do projeto…', noProjeto(p, abrirConfiguracoes)]]),
     ['Fechar projeto', () => tirarProjeto(p), '', undefined, 'Só sai da janela. Nada é apagado'],
     null,
 ];
@@ -476,7 +476,7 @@ async function novoItem(ehPasta) {
     }
     await desenharArvore();
     const mae = [...$('arvore').children].find((l) => l.dataset.caminho === pasta);
-    const campo = criar('input', { placeholder: ehPasta ? 'nome da pasta' : 'arquivo.php', spellcheck: false });
+    const campo = criar('input', { placeholder: ehPasta ? 'nome da pasta' : `arquivo.${projeto.node ? 'ts' : 'php'}`, spellcheck: false });
     const linha = criar('div', { className: 'item' }, campo);
     linha.style.setProperty('--nivel', mae ? Number(mae.style.getPropertyValue('--nivel')) + 1 : 0);
     mae ? mae.after(linha) : $('arvore').prepend(linha);
@@ -612,7 +612,7 @@ const abasDaIde = () => [
     ...(abaDoDocker ? [{ id: 'docker-pagina', nome: 'Docker', desenho: 'docker', mostrar: abrirDocker, fechar: fecharDocker }] : []),
     ...(abaDasRotas ? [{ id: 'rota-pagina', nome: 'Rotas', desenho: 'rotas', mostrar: abrirRotas, fechar: fecharRotas }] : []),
     ...abasDosBancos(),
-    ...(abaDosPacotes ? [{ id: 'composer', nome: 'Pacotes do Composer', desenho: 'pacote', mostrar: () => abrirComposer(true), fechar: fecharComposer }] : []),
+    ...(abaDosPacotes ? [{ id: 'composer', nome: nomeDosPacotes(), desenho: 'pacote', mostrar: () => abrirComposer(true), fechar: fecharComposer }] : []),
     ...(ficha ? [{ id: 'ficha', nome: nomeDaFicha(), desenho: ficha.novo ? 'mais' : 'ajustes', mostrar: () => mostrarFicha(true), fechar: fecharFicha,
         suja: !ficha.novo && ficha.antes !== undefined && Object.keys(mudancasDaFicha()).length > 0 }] : []),
     ...(site ? [{ id: 'site', nome: nomeDoSite(), desenho: 'nuvem', mostrar: () => mostrarSite(true), fechar: fecharSite, suja: site.antes !== undefined && siteMudou() }] : []),
@@ -873,6 +873,8 @@ async function rodar(ignorarTipos = false, p = projeto) {
         mostrarProblemas();
         if (r.semPhp) {
             semPhp();
+        } else if (r.semPacotes) {
+            recado(`Os pacotes de ${p.nome} ainda não foram instalados.`, [{ nome: 'Instalar e rodar', fazer: () => instalarERodar(p) }]);
         } else if (erros.length > 0) {
             mostrarPainel('problemas');
             const total = erros.length === 1 ? '1 erro' : `${erros.length} erros`;
@@ -890,6 +892,13 @@ async function rodar(ignorarTipos = false, p = projeto) {
     }
 }
 
+async function instalarERodar(p) {
+    mostrarSaida(p);
+    if (await trabalhar('Instalando os pacotes…', () => ponte.instalarPacotes(p.pasta), p)) {
+        await rodar(false, p);
+    }
+}
+
 function semPhp() {
     recado('O tphp precisa do PHP 8.1 ou mais novo, e não encontrei nenhum. Mostre onde está o php.exe.', [{
         nome: 'Escolher', fazer: adicionarPhp,
@@ -901,11 +910,16 @@ function semPhp() {
 /** @param {boolean} avisar se nenhum PHP serve para o tphp */
 async function mostrarPhp(avisar = false) {
     const p = projeto;
+    if (p.node) {
+        return mostrarNode(p);
+    }
     const { lista, atual, temTphp } = await ponte.phps();
     if (p !== projeto) {
         return; // já passou para outro
     }
     $('versao').hidden = false;
+    $('versao').title = 'Versão do PHP deste projeto';
+    $('versao').setAttribute('aria-haspopup', 'true');
     $('versao').textContent = atual ? `PHP ${atual.versao}` : 'Sem PHP';
     $('instaladas').replaceChildren(...lista.map((p) => {
         const botao = criar('button', { title: p.caminho, onclick: () => tentar(() => usarPhp(p.caminho)) },
@@ -919,9 +933,25 @@ async function mostrarPhp(avisar = false) {
     }
 }
 
+/** O Node.js é um só na máquina: não há o que escolher. */
+async function mostrarNode(p) {
+    const { versao, caminho } = await ponte.versaoDoNode();
+    if (p === projeto) {
+        abrirVersoes(false);
+        $('versao').hidden = false;
+        $('versao').textContent = versao ? `Node.js ${versao}` : 'Sem Node.js';
+        $('versao').setAttribute('aria-haspopup', 'false');
+        $('versao').title = caminho ?? 'Este projeto precisa do Node.js';
+    }
+}
+
+const falarDoNode = () => recado($('versao').textContent === 'Sem Node.js'
+    ? 'Este projeto precisa do Node.js. Depois de instalar, abra a IDE de novo.'
+    : `O projeto usa o Node.js instalado em ${$('versao').title}.`, [{ nome: 'Abrir nodejs.org', fazer: () => window.open('https://nodejs.org/pt') }]);
+
 async function usarPhp(caminho, p = projeto) {
     abrirVersoes(false);
-    const estavaRodando = p.servidor !== null;
+    const estavaRodando = p.ligado;
     await ponte.usarPhp(caminho, p.pasta);
     reabrirNoTphp(p);
     await mostrarPhp(true);
@@ -1241,7 +1271,7 @@ function ligarTela() {
     $('abrir-inicio').onclick = () => tentar(() => abrirPasta());
     $('novo-arquivo').onclick = () => tentar(() => novoItem(false));
     $('nova-pasta').onclick = () => tentar(() => novoItem(true));
-    $('versao').onclick = () => abrirVersoes($('versoes').hidden);
+    $('versao').onclick = () => (projeto.node ? falarDoNode() : abrirVersoes($('versoes').hidden));
     $('baixar-php').onclick = () => tentar(listarParaBaixar);
     $('adicionar-php').onclick = () => tentar(adicionarPhp);
     ponte.ao('baixando', mostrarAndamento);

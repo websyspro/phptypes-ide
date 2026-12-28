@@ -90,7 +90,7 @@ kbd { font: inherit; }
 .botao kbd { font: inherit; font-weight: 400; opacity: .7; }
 
 #php { position: relative; -webkit-app-region: no-drag; }
-#versao::after { content: "▾"; color: var(--fraco); }
+#versao[aria-haspopup="true"]::after { content: "▾"; color: var(--fraco); }
 #versoes { position: absolute; right: 0; top: 34px; z-index: 40; width: 300px; max-height: calc(100vh - 80px); overflow: auto; padding: 5px; background: var(--realce); border-radius: 10px; box-shadow: var(--sombra); }
 #versoes button { display: block; width: 100%; padding: 6px 10px 6px 28px; border-radius: 5px; text-align: left; position: relative; }
 #versoes button:hover { background: var(--linha); }

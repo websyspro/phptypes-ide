@@ -7,6 +7,8 @@ const { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, net, protocol, saf
 const { ProjetoAberto } = require('./aberto');
 const { Composer, COMANDOS } = require('./composer');
 const { lerComposer } = require('./composer-json');
+const { Npm } = require('./npm');
+const { acharNode, nodeOuErro, versaoDoNode } = require('./node');
 const { criarProjeto } = require('./novo');
 const { Php } = require('./php');
 const { Preferencias } = require('./preferencias');
@@ -71,6 +73,9 @@ const composer = new Composer(
     (...a) => net.fetch(...a),
     (texto) => avisar('saida', { pasta: donoDoComposer, texto }),
 );
+const npm = new Npm((texto) => avisar('saida', { pasta: donoDoComposer, texto }));
+/** O Composer ou o npm está mexendo nos pacotes de algum projeto? */
+const mudandoPacotes = () => composer.mudanca ?? npm.mudanca;
 const publicador = new Publicador(composer, (...a) => net.fetch(...a), (texto) => avisar('saida', { pasta: donoDoComposer, texto }), (texto) => avisar('etapa', texto));
 const docker = new Docker((pasta, texto) => avisar('saida', { pasta, texto }));
 const git = new Git(publicador, (pasta, texto) => avisar('saida', { pasta, texto }));
@@ -85,6 +90,7 @@ app.on('before-quit', () => {
     projetos.forEach((p) => p.fecharAgora());
     versoes.cancelar();
     composer.cancelar();
+    npm.cancelarAgora();
     docker.cancelar();
     bancos.fechar();
 });
@@ -144,7 +150,7 @@ function criarJanela() {
 async function abrirProjeto(pasta) {
     await phps.procurar();
     const p = new ProjetoAberto(pasta, {
-        avisar, composer, phps,
+        avisar, composer, npm, phps,
         quemUsa: (porta) => [...projetos.values()].find((o) => o.execucao.endereco?.endsWith(`:${porta}`))?.nome ?? null,
     });
     p.execucao.ligarRecarga(preferencias.recarga);
@@ -155,7 +161,7 @@ async function abrirProjeto(pasta) {
     p.iniciarTphp();
     preferencias.lembrarPasta(pasta);
     preferencias.abertas = [...projetos.keys()];
-    return { pasta, nome: p.nome };
+    return { pasta, nome: p.nome, node: p.node };
 }
 
 async function escolherPasta(title) {
@@ -177,6 +183,9 @@ function phpDaPagina(pasta) {
     }
     return php.caminho;
 }
+
+/** O programa que roda o projeto: o PHP escolhido para ele ou o Node.js. */
+const executavelDe = (p) => (p.node ? nodeOuErro() : phpDaPagina(p.pasta));
 
 /** Salva, grava os secrets e envia o projeto; o GitHub Actions faz o resto. */
 async function publicarSite(pasta, pedido) {
@@ -236,11 +245,12 @@ function copiar(texto, segredo) {
 
 /** Muda os pacotes com o PHP do projeto, e o tphp relê as classes do vendor. */
 async function mudarPacotes(mudar, p = doProjeto()) {
-    if (!composer.mudanca) {
-        donoDoComposer = p.pasta;
+    if (mudandoPacotes()) {
+        throw new Error('Espere terminar a mudança de pacotes que está em andamento.');
     }
+    donoDoComposer = p.pasta;
     try {
-        return await mudar(phpDaPagina(p.pasta), p.pasta);
+        return await mudar(executavelDe(p), p.pasta, p.gerente);
     } finally {
         if (projetos.has(p.pasta)) {
             await Promise.all([p.reiniciarTphp(), p.execucao.mudouVendor()]);
@@ -258,7 +268,7 @@ function ferramentaDoDocker(id) {
 /** Um commit ou envio por vez, e nunca no meio de uma publicação. */
 async function usarGit(qual, fazer) {
     const { pasta } = doProjeto(qual);
-    if (publicacao || composer.mudanca) {
+    if (publicacao || mudandoPacotes()) {
         throw new Error('Espere terminar o que está em andamento.');
     }
     donoDoComposer = pasta;
@@ -310,8 +320,8 @@ const acoes = {
             return null;
         }
         const nova = conferirPasta(escolhida);
-        if (composer.mudanca) {
-            throw new Error('O Composer está trabalhando neste projeto. Espere terminar.');
+        if (mudandoPacotes()) {
+            throw new Error('Os pacotes deste projeto estão mudando. Espere terminar.');
         }
         const antigos = [...projetos.values()];
         projetos.clear();
@@ -327,7 +337,7 @@ const acoes = {
         const nova = conferirPasta(escolhida);
         const igual = [...projetos.values()].find((p) => path.relative(p.pasta, nova) === '');
         if (igual) {
-            return { pasta: igual.pasta, nome: igual.nome };
+            return { pasta: igual.pasta, nome: igual.nome, node: igual.node };
         }
         const volta = [...projetos.values()].find((p) => p.tem(nova) || !path.relative(nova, p.pasta).startsWith('..') && !path.isAbsolute(path.relative(nova, p.pasta)));
         if (volta) {
@@ -338,8 +348,8 @@ const acoes = {
     /** Só sai da janela; nada é apagado. */
     tirarProjeto: async (pasta) => {
         const p = doProjeto(pasta);
-        if ((composer.mudanca || publicacao) && donoDoComposer === pasta) {
-            throw new Error('O Composer está trabalhando neste projeto. Espere terminar.');
+        if ((mudandoPacotes() || publicacao) && donoDoComposer === pasta) {
+            throw new Error('Os pacotes deste projeto estão mudando. Espere terminar.');
         }
         projetos.delete(pasta);
         preferencias.abertas = [...projetos.keys()];
@@ -472,8 +482,12 @@ const acoes = {
      * @returns {Promise<{ erros?: object[], semPhp?: boolean, mensagem?: string }>}
      */
     rodarScript: async (caminho, nome, ignorarTipos = false) => {
-        const { pasta, arquivos, scripts } = donoDe(caminho);
+        const { pasta, arquivos, scripts, node } = donoDe(caminho);
         arquivos.dentro(caminho);
+        if (node && path.basename(caminho).toLowerCase() === 'package.json') {
+            scripts.rodar(nodeOuErro(), path.dirname(caminho), nome);
+            return {};
+        }
         if (path.basename(caminho).toLowerCase() !== 'composer.json') {
             throw new Error('Os scripts ficam no composer.json.');
         }
@@ -494,14 +508,17 @@ const acoes = {
     /** @returns {Promise<{ semPhp?: boolean, erros?: object[], mensagem?: string, pasta?: string }>} */
     gerarDist: (qual) => {
         const { pasta } = doProjeto(qual);
-        if (publicacao || composer.mudanca) {
+        if (publicacao || mudandoPacotes()) {
             throw new Error('Espere terminar o que está em andamento.');
         }
         return gerarDist(phps.doTphp(pasta)?.caminho, pasta);
     },
     pararScript: (nome, pasta) => doProjeto(pasta).scripts.parar(nome),
     rodar: (opcoes = {}) => {
-        const { pasta, execucao } = doProjeto(opcoes.pasta);
+        const { pasta, execucao, node } = doProjeto(opcoes.pasta);
+        if (node) {
+            return execucao.rodar(null, pasta, opcoes);
+        }
         const [doTphp, daPagina] = [phps.doTphp(pasta), phps.doProjeto(pasta)];
         return doTphp ? execucao.rodar({ doTphp, daPagina }, pasta, opcoes) : { ok: false, semPhp: true };
     },
@@ -515,6 +532,11 @@ const acoes = {
     /** A página do projeto, no painel ao lado do editor. */
     emularAparelho: (id, aparelho) => emularAparelho(janela, id, aparelho),
     mostrarPagina: (pasta) => doProjeto(pasta).execucao.mostrarPagina(),
+    /** @returns {Promise<{ versao: ?string, caminho: ?string }>} o Node.js desta máquina */
+    versaoDoNode: async () => {
+        const caminho = acharNode();
+        return { caminho, versao: caminho && await versaoDoNode(caminho) };
+    },
     phps: () => {
         const { pasta } = doProjeto();
         return { lista: preferencias.phps, atual: phps.doProjeto(pasta), temTphp: phps.doTphp(pasta) !== null };
@@ -559,7 +581,7 @@ const acoes = {
         if (!php) {
             throw new Error('Escolha uma versão do PHP.');
         }
-        if (!composer.mudanca) {
+        if (!mudandoPacotes()) {
             donoDoComposer = null;
         }
         criacao = criarProjeto(pedido, { composer, php, git: acharGit(), etapa: (texto) => avisar('etapa', texto) });
@@ -584,7 +606,7 @@ const acoes = {
     /** @returns {Promise<{ lockAntigo: boolean }>} */
     gravarProjeto: async (mudancas, qual) => {
         const { pasta } = doProjeto(qual);
-        if (publicacao || composer.mudanca) {
+        if (publicacao || mudandoPacotes()) {
             throw new Error('Espere terminar o que está em andamento.');
         }
         gravarProjeto(pasta, mudancas);
@@ -606,7 +628,7 @@ const acoes = {
         if (!php) {
             throw new Error('Para compilar, é preciso um PHP 8.1 ou mais novo. Baixe um ao lado do botão Rodar.');
         }
-        if (publicacao || composer.mudanca) {
+        if (publicacao || mudandoPacotes()) {
             throw new Error('Espere terminar o que está em andamento.');
         }
         donoDoComposer = pasta;
@@ -660,7 +682,7 @@ const acoes = {
     /** @returns {Promise<{ cancelado?: boolean, repositorio?: string }>} */
     publicarSite: async (pedido, qual) => {
         const { pasta } = doProjeto(qual);
-        if (publicacao || composer.mudanca) {
+        if (publicacao || mudandoPacotes()) {
             throw new Error('Espere terminar o que está em andamento.');
         }
         donoDoComposer = pasta;
@@ -801,14 +823,14 @@ const acoes = {
     contasDoGit: (pasta) => git.contas(doProjeto(pasta).pasta),
     usarContaDoGit: (pasta, conta) => usarGit(pasta, () => git.usarConta(pasta, conta)),
     entrarNoGitHub: () => git.entrar(),
-    pacotes: () => composer.pacotes(doProjeto().pasta),
-    novidadesDosPacotes: () => composer.novidades(phpDaPagina(doProjeto().pasta), doProjeto().pasta),
-    procurarPacotes: (texto) => composer.procurar(phpDaPagina(doProjeto().pasta), doProjeto().pasta, texto),
-    instalarPacotes: () => mudarPacotes((php, pasta) => composer.instalarTudo(php, pasta)),
-    adicionarPacote: (nome, dev) => mudarPacotes((php, pasta) => composer.adicionar(php, pasta, nome, dev)),
-    atualizarPacote: (nome, versao) => mudarPacotes((php, pasta) => composer.atualizar(php, pasta, nome, versao)),
-    removerPacote: (nome) => mudarPacotes((php, pasta) => composer.remover(php, pasta, nome)),
-    cancelarPacotes: () => composer.cancelar(),
+    pacotes: () => doProjeto().gerente.pacotes(doProjeto().pasta),
+    novidadesDosPacotes: () => doProjeto().gerente.novidades(executavelDe(doProjeto()), doProjeto().pasta),
+    procurarPacotes: (texto) => doProjeto().gerente.procurar(executavelDe(doProjeto()), doProjeto().pasta, texto),
+    instalarPacotes: (qual) => mudarPacotes((executavel, pasta, gerente) => gerente.instalarTudo(executavel, pasta), doProjeto(qual)),
+    adicionarPacote: (nome, dev) => mudarPacotes((executavel, pasta, gerente) => gerente.adicionar(executavel, pasta, nome, dev)),
+    atualizarPacote: (nome, versao) => mudarPacotes((executavel, pasta, gerente) => gerente.atualizar(executavel, pasta, nome, versao)),
+    removerPacote: (nome) => mudarPacotes((executavel, pasta, gerente) => gerente.remover(executavel, pasta, nome)),
+    cancelarPacotes: () => [composer, npm].forEach((g) => g.cancelar()),
     /** @returns {Promise<{ semComposer?: boolean, cancelado?: boolean, achou?: string }>} */
     comandoDoComposer: (caminho, nome) => {
         const p = donoDe(caminho);
@@ -823,7 +845,7 @@ const acoes = {
         if (COMANDOS[nome]?.muda) {
             return mudarPacotes(rodar, p);
         }
-        if (!composer.mudanca) {
+        if (!mudandoPacotes()) {
             donoDoComposer = p.pasta;
         }
         return rodar(phpDaPagina(p.pasta));
@@ -871,6 +893,7 @@ const acoes = {
     },
     fechar: async () => {
         composer.cancelar();
+        npm.cancelarAgora();
         await criacao?.catch(() => {}); // apaga o que ficou pela metade
         await publicacao?.catch(() => {});
         podeFechar = true;

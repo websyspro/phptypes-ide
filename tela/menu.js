@@ -1,13 +1,15 @@
 'use strict';
 /* global ponte, $, criar, tentar, recado, editor, projeto, projetos, donoDe, noProjeto, tirarProjeto, adicionarPasta, variosProjetos, reverter, abrirConteudo, mostrarFerramenta, ativo, abertos, salvar, estaSujo, fecharArquivo, abrirPasta, novoItem,
-   abrirNovo, rodar, abrirPesquisa, abrirComposer, abrirVersoes, mostrarPainel, recolherPainel, esconderLateral, mudarLetra, nomeDe, abrirPublicar, abrirPublicarSite, medidas, mostrarGerados, mostrarMinimapa,
+   abrirNovo, rodar, abrirPesquisa, abrirComposer, nomeDosPacotes, abrirVersoes, mostrarPainel, recolherPainel, esconderLateral, mudarLetra, nomeDe, abrirPublicar, abrirPublicarSite, medidas, mostrarGerados, mostrarMinimapa,
    renomear, excluir, ehDaCopia, gerarPhp, gerarDist, abrirArquivo, abrirConfiguracoes, abaNaFrente, comentarLinha, abrirGit, abrirDocker, abrirRotas, abrirBancos, fecharFicha, rodarScript, comandoDoComposer, icone, mostrarNaArvore, monaco, ehTphp */
 
 const comProjeto = () => projeto !== null;
-const FORMATA = /\.(html?|css|scss|less|js|mjs|cjs|ts|json)$/i;
+/** O que grava ou publica arquivos do PHP não serve a um projeto TypeScript. */
+const comNode = () => comProjeto() && projeto.node;
+const FORMATA = /\.(html?|css|scss|less|[cm]?[jt]s|[jt]sx|json)$/i;
 /** Com PHP no meio, formatar o HTML estragaria o código. */
 const podeFormatar = () => FORMATA.test(ativo) && !ehTphp(abertos.get(ativo));
-const RENOMEIA = /\.(t?php|html?|css|scss|less|js|mjs|cjs|ts)$/i;
+const RENOMEIA = /\.(t?php|html?|css|scss|less|[cm]?[jt]s|[jt]sx)$/i;
 const podeRenomear = () => RENOMEIA.test(ativo) && !ehDaCopia(ativo);
 const nomeDoRenomear = () => (/\.t?php$/i.test(ativo ?? '') ? 'Renomear classe' : 'Renomear nome');
 const comArquivo = () => ativo !== null && abaNaFrente() === ativo;
@@ -38,8 +40,7 @@ const MENUS = {
             ['Salvar', () => salvar(abertos.get(ativo)), 'Ctrl+S', comArquivo],
             ['Salvar tudo', salvarTudo, 'Ctrl+Shift+S', () => [...abertos.values()].some(estaSujo)],
             null,
-            ['Configurações do projeto…', abrirConfiguracoes, '', comProjeto],
-            null,
+            ...(comNode() ? [] : [['Configurações do projeto…', abrirConfiguracoes, '', comProjeto], null]),
             ['Reverter arquivo', () => reverter(abertos.get(ativo)), '', () => comArquivo() && estaSujo(abertos.get(ativo)), 'Volta ao que está salvo no disco. O Ctrl+Z desfaz'],
             ['Fechar arquivo', () => fecharArquivo(ativo), 'Ctrl+W', comArquivo],
             [variosProjetos() ? `Fechar projeto ${projeto.nome}` : 'Fechar projeto', () => tirarProjeto(projeto), '', comProjeto, 'Só sai da janela. Nada é apagado'],
@@ -58,7 +59,7 @@ const MENUS = {
         ['Substituir', noEditor('editor.action.startFindReplaceAction'), 'Ctrl+H', comArquivo],
         null,
         ['Comentar linha', comentarLinha, 'Ctrl+/', comArquivo],
-        ['Formatar documento', noEditor('editor.action.formatDocument'), 'Shift+Alt+F', () => comArquivo() && podeFormatar(), 'HTML, CSS, JavaScript e JSON'],
+        ['Formatar documento', noEditor('editor.action.formatDocument'), 'Shift+Alt+F', () => comArquivo() && podeFormatar(), 'HTML, CSS, JavaScript, TypeScript e JSON'],
         [nomeDoRenomear(), noEditor('editor.action.rename'), 'F2', () => comArquivo() && podeRenomear()],
         ['Selecionar tudo', noEditor('editor.action.selectAll'), 'Ctrl+A', comArquivo],
     ],
@@ -66,7 +67,7 @@ const MENUS = {
         ['Ir para arquivo', abrirPesquisa, 'Ctrl+P', comProjeto],
         ['Pesquisar nos arquivos', () => abrirConteudo(), 'Ctrl+Shift+F', comProjeto],
         ['Substituir nos arquivos', () => abrirConteudo(true), 'Ctrl+Shift+H', comProjeto],
-        ['Pacotes do Composer', () => abrirComposer(true), '', comProjeto],
+        [nomeDosPacotes(), () => abrirComposer(true), '', comProjeto],
         null,
         ['Arquivos', () => mostrarFerramenta('arquivos'), 'Ctrl+Shift+E', comProjeto],
         ['Git', () => abrirGit(), 'Ctrl+Shift+G', comProjeto],
@@ -86,18 +87,20 @@ const MENUS = {
         ['Letra normal', () => mudarLetra(0), 'Ctrl+0'],
     ],
     Executar: async () => {
-        const comTipos = comProjeto() && await ponte.temTipos();
+        const comTipos = comProjeto() && !comNode() && await ponte.temTipos();
         return [
-            ['Compilar e rodar', () => rodar(), 'F5', comProjeto],
-            ['Parar servidor', () => ponte.parar(projeto.pasta), 'Shift+F5', () => comProjeto() && projeto.servidor !== null],
+            [comNode() ? 'Rodar' : 'Compilar e rodar', () => rodar(), 'F5', comProjeto],
+            ['Parar servidor', () => ponte.parar(projeto.pasta), 'Shift+F5', () => comProjeto() && projeto.ligado],
             ['Abrir no navegador', () => ponte.abrirNoNavegador(), '', () => comProjeto() && projeto.servidor !== null],
-            await itemDoHotReload(),
+            ...(comNode() ? [] : [await itemDoHotReload()]), // quem cuida é o servidor do projeto
             null,
-            ...(comProjeto() ? await itemDosScripts(`${projeto.pasta}\\composer.json`) : []),
-            ['Gerar dist', gerarDist, '', () => comTipos, comTipos || !comProjeto() ? 'Monta a pasta dist, pronta para enviar' : 'Só em projetos PHP Types: no PHP Padrão não há o que gerar'],
-            ['Publicar projeto', abrirPublicarSite, '', comProjeto, 'Prepara o GitHub para mandar o site à hospedagem a cada envio'],
-            ['Publicar pacote', abrirPublicar, '', comProjeto],
-            ['Versão do PHP', () => abrirVersoes(true), '', comProjeto],
+            ...(comProjeto() ? await itemDosScripts(`${projeto.pasta}\\${arquivoDosScripts(projeto)}`) : []),
+            ...(comNode() ? [] : [
+                ['Gerar dist', gerarDist, '', () => comTipos, comTipos || !comProjeto() ? 'Monta a pasta dist, pronta para enviar' : 'Só em projetos PHP Types: no PHP Padrão não há o que gerar'],
+                ['Publicar projeto', abrirPublicarSite, '', comProjeto, 'Prepara o GitHub para mandar o site à hospedagem a cada envio'],
+                ['Publicar pacote', abrirPublicar, '', comProjeto],
+                ['Versão do PHP', () => abrirVersoes(true), '', comProjeto],
+            ]),
         ];
     },
     Ajuda: () => [
@@ -127,7 +130,9 @@ const itensDoCaminho = (caminho) => {
     ];
 };
 
-/** O item "Scripts" de um composer.json, com o submenu. Vazio se o arquivo não existe. */
+const arquivoDosScripts = (p) => (p?.node ? 'package.json' : 'composer.json');
+
+/** O item "Scripts" de um composer.json ou package.json, com o submenu. Vazio se o arquivo não existe. */
 async function itemDosScripts(caminho) {
     const p = donoDe(caminho);
     const texto = abertos.get(caminho)?.modelo.getValue() ?? await ponte.ler(caminho).catch(() => null);
@@ -138,11 +143,11 @@ async function itemDosScripts(caminho) {
     try {
         dados = JSON.parse(texto.replace(/^\ufeff/, '')) ?? {};
     } catch {
-        return [['Scripts', [], '', () => false, 'O composer.json tem um erro. Corrija para ver os scripts.']];
+        return [['Scripts', [], '', () => false, `O ${nomeDe(caminho)} tem um erro. Corrija para ver os scripts.`]];
     }
     const scripts = Object.entries(dados.scripts ?? {});
     if (scripts.length === 0) {
-        return [['Scripts', [], '', () => false, 'Este composer.json ainda não tem "scripts".']];
+        return [['Scripts', [], '', () => false, `Este ${nomeDe(caminho)} ainda não tem "scripts".`]];
     }
     return [['Scripts', scripts.map(([nome, comando]) => {
         const rodando = p.scripts.includes(nome);
@@ -170,6 +175,9 @@ function itemDosComandos(caminho, daRaiz) {
 /** O que só o composer.json tem. */
 async function itensDoComposer(caminho) {
     const p = donoDe(caminho);
+    if (p.node && caminho.toLowerCase() === `${p.pasta}\\package.json`.toLowerCase()) {
+        return [...await itemDosScripts(caminho), ['Pacotes do npm', noProjeto(p, () => abrirComposer(true))], null];
+    }
     if (nomeDe(caminho).toLowerCase() !== 'composer.json' || /[\\/]vendor[\\/]/i.test(caminho.slice(p.pasta.length))) {
         return [];
     }
@@ -252,7 +260,7 @@ async function menuDoEditor(e) {
     editor.focus();
     const doArquivo = await itensDoArquivo(ativo);
     const temSelecao = () => !editor.getSelection().isEmpty();
-    const ehComposer = nomeDe(ativo).toLowerCase() === 'composer.json';
+    const ehComposer = nomeDe(ativo).toLowerCase() === arquivoDosScripts(donoDe(ativo));
     abrirMenuEm(x, y, [
         ...(ehComposer ? [...doArquivo.splice(0, doArquivo.indexOf(null) + 1)] : []), // o que é só dele vem primeiro
         ['Recortar', naJanela('cut'), 'Ctrl+X', temSelecao],

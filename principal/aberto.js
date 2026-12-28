@@ -3,15 +3,17 @@
 const path = require('path');
 const { Arquivos } = require('./arquivos');
 const { Execucao } = require('./execucao');
+const { ExecucaoNode } = require('./execucao-node');
+const { ehNode } = require('./node');
 const { Scripts } = require('./scripts');
 const { Tphp } = require('./tphp');
 
 /** Um projeto aberto na janela, com os seus arquivos, tipos, servidor e scripts. */
 class ProjetoAberto {
     /**
-     * @param {{ avisar: Function, composer: import('./composer').Composer, phps: import('./php').Php, quemUsa: (porta: number) => ?string }} meios
+     * @param {{ avisar: Function, composer: import('./composer').Composer, npm: import('./npm').Npm, phps: import('./php').Php, quemUsa: (porta: number) => ?string }} meios
      */
-    constructor(pasta, { avisar, composer, phps, quemUsa }) {
+    constructor(pasta, { avisar, composer, npm, phps, quemUsa }) {
         // A tela mostra a Saída, o servidor e os scripts de cada projeto em separado.
         const dele = (canal, dados) => avisar(canal, {
             saida: () => ({ pasta, texto: dados }),
@@ -22,9 +24,11 @@ class ProjetoAberto {
         }[canal]?.() ?? dados);
         this.pasta = pasta;
         this.phps = phps;
+        this.node = ehNode(pasta); // vale até a pasta ser aberta de novo
+        this.gerente = this.node ? npm : composer;
         this.tphp = new Tphp(dele);
-        this.execucao = new Execucao(dele, quemUsa);
-        this.scripts = new Scripts(composer, dele);
+        this.execucao = this.node ? new ExecucaoNode(dele, npm) : new Execucao(dele, quemUsa);
+        this.scripts = new Scripts(this.gerente, this.node ? 'package.json' : 'composer.json', dele);
         this.arquivos = new Arquivos(pasta, (mudancas) => {
             this.tphp.mudouNoDisco(mudancas);
             this.execucao.mudou(mudancas);
@@ -37,7 +41,7 @@ class ProjetoAberto {
     }
 
     iniciarTphp() {
-        const php = this.phps.doTphp(this.pasta);
+        const php = this.node ? null : this.phps.doTphp(this.pasta);
         if (php) {
             this.tphp.iniciar(php.caminho, this.pasta);
         }
@@ -63,7 +67,7 @@ class ProjetoAberto {
     /** Ao sair da IDE não dá para esperar. */
     fecharAgora() {
         this.arquivos.parar();
-        this.execucao.parar();
+        this.node ? this.execucao.pararAgora() : this.execucao.parar();
         this.scripts.pararAgora();
         this.tphp.parar();
     }

@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const { createHash } = require('crypto');
 const { spawn } = require('child_process');
+const { Gerente } = require('./gerente');
 
 const SITE = 'https://getcomposer.org';
 const NOME = /^[a-z0-9]+(?:[_.-]+[a-z0-9]+)*\/[a-z0-9]+(?:[_.-]+[a-z0-9]+)*$/;
@@ -22,17 +23,16 @@ const COMANDOS = {
 };
 
 /** Os pacotes do projeto. Consulta e muda tudo pelo Composer da máquina. */
-class Composer {
+class Composer extends Gerente {
     /**
      * @param {string} baixado onde fica o composer.phar que a IDE baixa
      * @param {typeof fetch} buscar
      * @param {(texto: string) => void} escrever recebe a saída das mudanças
      */
     constructor(baixado, buscar, escrever) {
+        super('Composer', escrever, explicar);
         this.baixado = baixado;
         this.buscar = buscar;
-        this.escrever = escrever;
-        this.mudanca = null; // processo em andamento
     }
 
     /** @returns {?string} o composer.phar do PATH, do instalador do Windows ou o baixado pela IDE */
@@ -155,19 +155,6 @@ class Composer {
         return pacote;
     }
 
-    /** @returns {Promise<boolean>} false se a pessoa cancelou */
-    async mudar(php, pasta, argumentos) {
-        if (this.mudanca) {
-            throw new Error('O Composer já está trabalhando. Espere terminar.');
-        }
-        this.escrever(`\n> composer ${argumentos.join(' ')}\n`);
-        const { codigo, texto, cancelado } = await this.executar(php, pasta, ['--no-progress', ...argumentos], true);
-        if (codigo !== 0 && !cancelado) {
-            throw new Error(explicar(texto));
-        }
-        return !cancelado;
-    }
-
     /**
      * Um comando do menu do composer.json, com a saída no painel.
      * @returns {Promise<{ cancelado?: boolean, achou?: string }>}
@@ -176,9 +163,7 @@ class Composer {
         if (!Object.hasOwn(COMANDOS, nome)) {
             throw new Error(`Comando desconhecido: ${nome}`);
         }
-        if (this.mudanca) {
-            throw new Error('O Composer já está trabalhando. Espere terminar.');
-        }
+        this.conferirLivre();
         const { muda = false, opcoes = [], codigos = [], achou } = COMANDOS[nome];
         this.escrever(`\n> composer ${nome}\n`);
         const { codigo, texto, cancelado } = await this.executar(php, pasta, [...(muda ? [] : SEM_CODIGO), nome, ...opcoes], true);
@@ -193,13 +178,6 @@ class Composer {
             throw new Error(explicar(texto));
         }
         return {};
-    }
-
-    cancelar() {
-        if (this.mudanca) {
-            this.mudanca.cancelado = true;
-            this.mudanca.kill();
-        }
     }
 
     /** O "audit" sai com erro quando acha falhas; por isso vale o JSON, e não o código de saída. */
@@ -233,31 +211,8 @@ class Composer {
         );
     }
 
-    executar(php, pasta, argumentos, ehMudanca) {
-        const processo = this.abrir(php, pasta, argumentos);
-        if (ehMudanca) {
-            this.mudanca = processo;
-        }
-        return new Promise((resolve, reject) => {
-            let saida = '';
-            let texto = '';
-            const receber = (d) => {
-                texto += d;
-                if (ehMudanca) {
-                    this.escrever(d);
-                }
-            };
-            processo.stdout.setEncoding('utf8').on('data', (d) => { saida += d; receber(d); });
-            processo.stderr.setEncoding('utf8').on('data', receber);
-            const fim = (funcao) => (valor) => {
-                if (ehMudanca) {
-                    this.mudanca = null;
-                }
-                funcao(valor);
-            };
-            processo.on('error', fim(reject));
-            processo.on('close', fim((codigo) => resolve({ codigo, saida, texto, cancelado: Boolean(processo.cancelado) })));
-        });
+    argumentosDoScript(nome) {
+        return ['run-script', '--timeout=0', '--', nome]; // um script pode ser um servidor, que não termina sozinho
     }
 }
 

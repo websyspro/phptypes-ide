@@ -59,7 +59,7 @@ function icone(nome) {
 
 /** Letra e cor de cada tipo de arquivo. */
 const SELOS = {
-    tphp: ['T', 'verde'], php: ['P', 'lilas'], js: ['J', 'amarelo'], mjs: ['J', 'amarelo'], ts: ['T', 'azul'],
+    tphp: ['T', 'verde'], php: ['P', 'lilas'], js: ['J', 'amarelo'], mjs: ['J', 'amarelo'], ts: ['T', 'azul'], mts: ['T', 'azul'], tsx: ['T', 'azul'], jsx: ['J', 'amarelo'], cjs: ['J', 'amarelo'],
     json: ['{}', 'amarelo'], lock: ['{}', 'cinza'], css: ['#', 'azul'], scss: ['#', 'rosa'], html: ['<>', 'laranja'],
     htm: ['<>', 'laranja'], md: ['M', 'azul'], sql: ['S', 'rosa'], xml: ['<>', 'cinza'], yml: ['Y', 'rosa'], yaml: ['Y', 'rosa'],
     env: ['=', 'amarelo'], ini: ['=', 'cinza'],
