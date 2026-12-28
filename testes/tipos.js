@@ -64,6 +64,19 @@ async function testar(tela) {
     await js('reverter(abertos.get(ativo))');
     await espera('sem erros', 'listaDeProblemas().length === 0');
 
+    // Cores das variáveis dentro do texto
+    const cores = (texto) => js(`(() => { const t = ${JSON.stringify(`<?php ${texto}`)}; const [l] = monaco.editor.tokenize(t, 'php');
+        return l.map((x, i) => t.slice(x.offset, l[i + 1]?.offset) + ' ' + x.type.replace('.php', '')).slice(2); })()`);
+    assert.deepStrictEqual(await cores('"a {$b->c} $d {e} \\$f"; $g'), ['"a  string', '{ string.marca', '$b variable', '-> delimiter', 'c property', '} string.marca',
+        '  string', '$d variable', ' {e}  string', '\\$ string.escape', 'f" string', '; delimiter', '  ', '$g variable']);
+    assert.deepStrictEqual(await cores("'{$b}'"), ["'{$b}' string"], 'aspas simples não têm variáveis');
+    await abrir('src/Livro.php');
+    await js(`editor.setValue(${JSON.stringify('<?php\n$list: string[] = ["Item 1", "Item 2"];\n$item = "x";\necho "<div>{$item}</div>";\necho "<b>$item</b> {$livro->autor("a")[0]} fim";\necho \'{$item}\';\n')})`);
+    await pausa(700);
+    process.env.PHPTYPES_FOTOS && fs.writeFileSync(path.join(process.env.PHPTYPES_FOTOS, '65-cores.png'), (await tela.capturePage()).toPNG());
+    await js('reverter(abertos.get(ativo))');
+    await abrir('public/index.php');
+
     // F5
     await js('rodar()');
     await espera('F5', 'projeto.servidor !== null && !projeto.rodando');

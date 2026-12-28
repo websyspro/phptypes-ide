@@ -1009,6 +1009,21 @@ function colorirPhp({ tokenizer, phpKeywords }) {
         [/[A-Z]\w*/, 'type.php'],
         [/[a-z_]\w*(?=\s*\()/, { cases: { '@phpKeywords': 'keyword.php', '@default': 'function.php' } }],
     );
+    // As variáveis dentro de um texto entre aspas duplas: "$nome", "$livro->titulo" e "{$livro->autor()}"
+    const marca = 'string.marca.php'; // com "string" no nome, o Monaco não pinta esta chave como as do código
+    tokenizer.phpDoubleQuoteString = [
+        [/\{(?=\$)|\$\{/, marca, '@phpNoTexto'],
+        [/(\$[a-zA-Z_]\w*)(\??->)([a-zA-Z_]\w*)/, ['variable.php', 'delimiter.php', 'property.php']],
+        [/\$[a-zA-Z_]\w*/, 'variable.php'],
+        [/\\\$/, 'string.escape.php'],
+        [/[^\\"${]+|[${]/, 'string.php'],
+        ...tokenizer.phpDoubleQuoteString.slice(1),
+    ];
+    tokenizer.phpNoTexto = [
+        [/\}/, marca, '@pop'],
+        [/\{/, 'delimiter.bracket.php', '@phpNoTexto'],
+        { include: 'phpRoot' },
+    ];
 }
 
 function prepararEditor(php, html, ...modos) {
@@ -1069,6 +1084,7 @@ function prepararEditor(php, html, ...modos) {
             { token: 'delimiter', foreground: '9aa3b2' },
             { token: 'variable', foreground: '8fc7f5' },
             { token: 'string', foreground: 'e5b77d' },
+            { token: 'string.marca', foreground: 'ee91b8', fontStyle: 'bold' },
             { token: 'number', foreground: '8fd6a8' },
         ],
         colors: {
