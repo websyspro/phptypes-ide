@@ -74,6 +74,9 @@ Problemas, F2 e Ctrl + clique. Em `class=""` aparecem as classes dos `.css` do p
 `.js` valem em todas as páginas. As tags se fecham sozinhas. O F2 de uma função usada em vários arquivos muda os `.js` e as páginas abertas:
 uma página fechada não é alterada.
 
+Um `.html` com `<?php` ou `<?=` dentro é tratado como um `.php`: tem as cores, as sugestões e os erros do PHP, e o F5 o executa. Ele aceita
+PHP comum, sem os tipos do tphp. Na hospedagem isso depende dela: a maioria só executa os `.php`.
+
 ## Configurar o projeto
 
 `tphp.json`, na pasta do projeto (opcional):

@@ -11,6 +11,7 @@ const { espelhoDe, geradoDe, temTphp, sincronizar, comOriginais } = require('./e
 const { Recarga, DO_SITE } = require('./recarga');
 const { PASTA_TPHP } = require('./tphp');
 
+const ROTEADOR = path.join(__dirname, 'roteador.php'); // executa o PHP dos .html
 const PORTA_PADRAO = 8000;
 const MUITOS = 10; // a partir daqui, compilar a pasta toda é mais rápido
 const CONEXAO = /^\[[^\]]+\] \S+:\d+ (Accepted|Closing|Closed without sending a request.*)$/;
@@ -170,7 +171,7 @@ class Execucao {
         const interna = await portaLivre();
         // Duas cópias da mesma versão do PHP, em pastas diferentes, não podem dividir a memória do opcache no Windows.
         const memoria = createHash('sha256').update(php.toLowerCase()).digest('hex').slice(0, 16);
-        const processo = spawn(php, ['-d', `opcache.cache_id=${memoria}`, '-S', `localhost:${interna}`, '-t', raiz], { cwd: PASTA_TPHP, windowsHide: true });
+        const processo = spawn(php, ['-d', `opcache.cache_id=${memoria}`, '-S', `localhost:${interna}`, '-t', raiz, ROTEADOR], { cwd: PASTA_TPHP, windowsHide: true });
         this.processo = processo;
         this.raiz = raiz;
         this.endereco = `http://localhost:${porta}`;
@@ -312,7 +313,7 @@ function compilar(php, pasta, ignorarTipos, { arquivo = null, saida, build = fal
 /** Sem um index, abre o arquivo que está na tela, se o servidor o alcança. */
 function paginaDe(raiz, doProjeto, ativo) {
     const temIndex = ['index.php', 'index.html'].some((n) => fs.existsSync(path.join(raiz, n)));
-    if (temIndex || !ativo || !/\.t?php$/i.test(ativo) || !dentroDe(doProjeto, ativo)) {
+    if (temIndex || !ativo || !/\.(t?php|html?)$/i.test(ativo) || !dentroDe(doProjeto, ativo)) {
         return '/';
     }
     const relativo = path.relative(doProjeto, ativo).replace(/\.tphp$/i, '.php');

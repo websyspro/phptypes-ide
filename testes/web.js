@@ -33,6 +33,10 @@ const ARQUIVOS = {
     'public/index.php': PAGINA,
     'public/pagina.tphp': PAGINA,
     'public/sobre.html': '<!doctype html>\n<div class="car"><p>oi</p></div>\n<style>\n.x { colo }\n</style>\n<script>\njunt\n</script>\n',
+    'public/misto.html': '<html>\r\n    <body>\r\n        <h2>Olá</h2>\r\n        <?php \r\n        echo date("Y-m-d");\r\n        ?>\r\n        <p class="car"></p>\r\n    </body>\r\n</html>',
+    'public/pasta/index.html': '<b><?= basename(__FILE__) . $_SERVER["SCRIPT_NAME"] . getcwd()[1] ?></b>',
+    'public/tphp.txt': 'x',
+    'tphp.json': '{ "servidor": { "porta": 18560 } }',
     'public/css/estilo.css': '/* .comentada {} */\n.cartao, .cartao-azul:hover { color: #ff0000; }\n@media print { .so-impresso { margin: .5em } }\n',
     'public/js/loja.js': '/** Soma dois números. */\nfunction somar(a, b) {\n    return a + b;\n}\n',
     'public/js/tela.js': 'console.log(somar(3, 4));\n',
@@ -199,6 +203,38 @@ async function testar(tela) {
     await pausa(900);
     await abrir('public/index.php');
     await sugere('classe nova', 'class="cartao ', 'novissima');
+
+    // PHP dentro de um .html
+    await abrir('public/misto.html');
+    assert.strictEqual(await js("editor.getModel().getLanguageId() + $('linguagem').textContent"), 'phpphp');
+    await sugere('PHP no .html', 'echo dat', 'date');
+    await dica('PHP no .html', 'echo date', 'function date(');
+    await sugere('classe junto do PHP', 'class="car', 'cartao');
+    assert.strictEqual(await js("MENUS.Editar().find((i) => i?.[0] === 'Formatar documento')[3]()"), false);
+    await js("editor.setValue(editor.getValue().replace('echo date', 'echo echo date'))");
+    await espera('erro do PHP no .html', "listaDeProblemas().some((p) => /misto\\.html$/.test(p.arquivo) && p.linha === 5)");
+    await js("editor.setValue('<p>só HTML</p>')");
+    await espera('sem PHP volta a ser HTML', "editor.getModel().getLanguageId() === 'html' && !listaDeProblemas().some((p) => /misto\\.html$/.test(p.arquivo))");
+    await js("editor.setPosition(editor.getModel().getFullModelRange().getEndPosition()); editor.focus()");
+    await digitar('<?php echo str_rep');
+    await espera('digitar o PHP já basta', `editor.getModel().getLanguageId() === 'php' && ${naLista}.includes('str_repeat')`);
+    await js('reverter(abertos.get(ativo))');
+
+    // E o F5 executa
+    await js("(async () => { for (const a of abertos.values()) { await reverter(a); } })()");
+    fs.rmSync(path.join(loja, 'public/pagina.tphp'));
+    fs.rmSync(path.join(loja, 'public/index.php'));
+    await js('rodar()');
+    await espera('F5', 'projeto.servidor !== null && !projeto.rodando');
+    const pedir = async (caminho, opcoes) => { const r = await fetch(`http://localhost:18560${caminho}`, opcoes); return `${r.status} ${r.headers.get('content-type')} ${await r.text()}`; };
+    assert.match(await pedir('/misto.html?a=1'), /^200 text\/html.*<h2>Olá<\/h2>\s+\d{4}-\d\d-\d\d\s*<p/s);
+    assert.match(await pedir('/pasta/'), /<b>index\.html\/pasta\/index\.html:<\/b>/);
+    assert.match(await pedir('/pasta/produto/1'), /<b>index\.html/, 'mostrou o código do PHP');
+    assert.match(await pedir('/feio.html'), /^200 .*<div>/s);
+    assert.match(await pedir('/css/estilo.css'), /^200 text\/css/);
+    assert.match(await pedir('/nada.html'), /^404/);
+    assert.match(await pedir('/%2e%2e%5ctphp.json'), /^404/);
+    await js('ponte.parar()');
 
     // Fechar limpa tudo
     await js("(async () => { for (const c of [...abertos.keys()]) { abertos.get(c).salvo = abertos.get(c).modelo.getAlternativeVersionId(); await fecharArquivo(c); } })()");

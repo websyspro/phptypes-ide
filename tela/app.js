@@ -515,9 +515,31 @@ async function abrirArquivo(caminho, linha, coluna = 1) {
     editor.focus();
 }
 
+/** Um .html com PHP dentro é tratado como um .php. */
+function linguagemDe(caminho, texto) {
+    const linguagem = LINGUAGENS[nomeDe(caminho).split('.').pop().toLowerCase()] ?? 'plaintext';
+    return linguagem === 'html' && /<\?(php\b|=)/i.test(texto) ? 'php' : linguagem;
+}
+
+/** O PHP entrou no .html, ou saiu dele. */
+function acertarLinguagem(aberto) {
+    const { modelo, caminho } = aberto;
+    if (modelo.isDisposed() || modelo.getLanguageId() === linguagemDe(caminho, modelo.getValue())) {
+        return;
+    }
+    if (ehTphp(aberto)) {
+        ponte.documento('didClose', { textDocument: { uri: modelo.uri.toString() } });
+        monaco.editor.setModelMarkers(modelo, 'tphp', []);
+    }
+    monaco.editor.setModelLanguage(modelo, linguagemDe(caminho, modelo.getValue()));
+    ehTphp(aberto) && avisarAbertura(aberto);
+    if (caminho === ativo) {
+        $('linguagem').textContent = modelo.getLanguageId();
+    }
+}
+
 function novoAberto(caminho, texto) {
-    const extensao = nomeDe(caminho).split('.').pop().toLowerCase();
-    const modelo = monaco.editor.createModel(texto, LINGUAGENS[extensao] ?? 'plaintext', monaco.Uri.file(caminho));
+    const modelo = monaco.editor.createModel(texto, linguagemDe(caminho, texto), monaco.Uri.file(caminho));
     const aberto = { caminho, nome: nomeDe(caminho), modelo, salvo: modelo.getAlternativeVersionId(), disco: modelo.getValue(), versao: 1, visao: null };
     if (ehTphp(aberto)) {
         avisarAbertura(aberto);
@@ -530,6 +552,7 @@ function novoAberto(caminho, texto) {
                 contentChanges: [{ text: modelo.getValue() }],
             });
         }
+        setTimeout(() => acertarLinguagem(aberto)); // depois que todos souberem da mudança
         desenharAbas();
     });
     return aberto;

@@ -1,10 +1,12 @@
 'use strict';
 /* global ponte, $, criar, tentar, recado, editor, projeto, projetos, donoDe, noProjeto, tirarProjeto, adicionarPasta, variosProjetos, reverter, abrirConteudo, mostrarFerramenta, ativo, abertos, salvar, estaSujo, fecharArquivo, abrirPasta, novoItem,
    abrirNovo, rodar, abrirPesquisa, abrirComposer, abrirVersoes, mostrarPainel, recolherPainel, esconderLateral, mudarLetra, nomeDe, abrirPublicar, abrirPublicarSite, medidas, mostrarGerados, mostrarMinimapa,
-   renomear, excluir, ehDaCopia, gerarPhp, gerarDist, abrirArquivo, abrirConfiguracoes, abaNaFrente, fecharFicha, rodarScript, comandoDoComposer, icone, mostrarNaArvore, monaco */
+   renomear, excluir, ehDaCopia, gerarPhp, gerarDist, abrirArquivo, abrirConfiguracoes, abaNaFrente, fecharFicha, rodarScript, comandoDoComposer, icone, mostrarNaArvore, monaco, ehTphp */
 
 const comProjeto = () => projeto !== null;
 const FORMATA = /\.(html?|css|scss|less|js|mjs|cjs|ts|json)$/i;
+/** Com PHP no meio, formatar o HTML estragaria o código. */
+const podeFormatar = () => FORMATA.test(ativo) && !ehTphp(abertos.get(ativo));
 const RENOMEIA = /\.(tphp|html?|css|scss|less|js|mjs|cjs|ts)$/i;
 const nomeDoRenomear = () => (/\.tphp$/i.test(ativo ?? '') ? 'Renomear classe' : 'Renomear nome');
 const comArquivo = () => ativo !== null && abaNaFrente() === ativo;
@@ -55,7 +57,7 @@ const MENUS = {
         ['Substituir', noEditor('editor.action.startFindReplaceAction'), 'Ctrl+H', comArquivo],
         null,
         ['Comentar linha', noEditor('editor.action.commentLine'), 'Ctrl+/', comArquivo],
-        ['Formatar documento', noEditor('editor.action.formatDocument'), 'Shift+Alt+F', () => comArquivo() && FORMATA.test(ativo), 'HTML, CSS, JavaScript e JSON'],
+        ['Formatar documento', noEditor('editor.action.formatDocument'), 'Shift+Alt+F', () => comArquivo() && podeFormatar(), 'HTML, CSS, JavaScript e JSON'],
         [nomeDoRenomear(), noEditor('editor.action.rename'), 'F2', () => comArquivo() && RENOMEIA.test(ativo)],
         ['Selecionar tudo', noEditor('editor.action.selectAll'), 'Ctrl+A', comArquivo],
     ],
@@ -254,7 +256,7 @@ async function menuDoEditor(e) {
         ['Selecionar tudo', noEditor('editor.action.selectAll'), 'Ctrl+A'],
         null,
         ...(/\.(json|lock)$/i.test(ativo) ? [] : [['Comentar linha', noEditor('editor.action.commentLine'), 'Ctrl+/']]), // JSON não tem comentário
-        ...(FORMATA.test(ativo) ? [['Formatar documento', noEditor('editor.action.formatDocument'), 'Shift+Alt+F']] : []),
+        ...(podeFormatar() ? [['Formatar documento', noEditor('editor.action.formatDocument'), 'Shift+Alt+F']] : []),
         ...(RENOMEIA.test(ativo) ? [[nomeDoRenomear(), noEditor('editor.action.rename'), 'F2']] : []),
         null,
         ...doArquivo,

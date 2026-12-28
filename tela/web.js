@@ -126,6 +126,10 @@ function acompanharWeb({ modelo, caminho }) {
         }
     };
     conferir();
+    modelo.onDidChangeLanguage(() => {
+        partesDe(modelo).versao = null; // o PHP agora conta, ou deixou de contar
+        conferir();
+    });
     modelo.onDidChangeContent(() => {
         const e = escondidos.get(modelo);
         clearTimeout(e.espera);

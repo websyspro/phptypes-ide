@@ -17,7 +17,7 @@ class Tphp {
             cwd: PASTA_TPHP,
             aoNotificar: (metodo, params) => {
                 if (metodo === 'textDocument/publishDiagnostics') {
-                    this.avisar('diagnosticos', params);
+                    this.avisar('diagnosticos', { ...params, uri: semPhp(params.uri) });
                 }
             },
             aoRegistrar: (texto) => console.error(texto),
@@ -39,13 +39,13 @@ class Tphp {
 
     documento(metodo, params) {
         if (['didOpen', 'didChange', 'didClose'].includes(metodo)) {
-            this.cliente?.notificar(`textDocument/${metodo}`, params);
+            this.cliente?.notificar(`textDocument/${metodo}`, { ...params, textDocument: { ...params.textDocument, uri: comoPhp(params.textDocument.uri) } });
         }
     }
 
     completar(uri, position, triggerCharacter) {
         return this.cliente?.pedir('textDocument/completion', {
-            textDocument: { uri },
+            textDocument: { uri: comoPhp(uri) },
             position,
             context: { triggerKind: triggerCharacter ? 2 : 1, triggerCharacter },
         }).catch(() => []) ?? [];
@@ -53,24 +53,24 @@ class Tphp {
 
     /** O que é o nome no cursor, em Markdown, ou null. */
     explicar(uri, position) {
-        return this.cliente?.pedir('textDocument/hover', { textDocument: { uri }, position }).catch(() => null) ?? null;
+        return this.cliente?.pedir('textDocument/hover', { textDocument: { uri: comoPhp(uri) }, position }).catch(() => null) ?? null;
     }
 
     /** Onde o nome no cursor é declarado, ou null. */
     async declaracao(pasta, uri, position) {
-        const achada = await this.cliente?.pedir('textDocument/definition', { textDocument: { uri }, position }).catch(() => null);
+        const achada = await this.cliente?.pedir('textDocument/definition', { textDocument: { uri: comoPhp(uri) }, position }).catch(() => null);
         return achada ? { caminho: caminhoDe(pasta, achada.uri), range: achada.range } : null;
     }
 
     /** @returns {Promise<{ itens: { range: object, total: number, possiveis: number }[], completo: boolean }>} */
     contarUsos(uri) {
         const nada = { itens: [], completo: true };
-        return this.cliente?.pedir('tphp/usos', { textDocument: { uri } }).catch(() => nada) ?? nada;
+        return this.cliente?.pedir('tphp/usos', { textDocument: { uri: comoPhp(uri) } }).catch(() => nada) ?? nada;
     }
 
     /** Onde o projeto usa a classe, o método ou a função declarada na posição. */
     async referencias(pasta, uri, position) {
-        const usos = await this.pedir('textDocument/references', { textDocument: { uri }, position });
+        const usos = await this.pedir('textDocument/references', { textDocument: { uri: comoPhp(uri) }, position });
         return usos.map(({ uri: onde, range, trecho, possivel }) => ({
             caminho: caminhoDe(pasta, onde), linha: range.start.line + 1, coluna: range.start.character + 1, trecho, possivel,
         }));
@@ -78,7 +78,7 @@ class Tphp {
 
     /** @returns {Promise<{ intervalo: object, nome: string }>} */
     async classeNoCursor(uri, position) {
-        const { range, placeholder } = await this.pedir('textDocument/prepareRename', { textDocument: { uri }, position });
+        const { range, placeholder } = await this.pedir('textDocument/prepareRename', { textDocument: { uri: comoPhp(uri) }, position });
         return { intervalo: range, nome: placeholder };
     }
 
@@ -90,7 +90,7 @@ class Tphp {
     async trocasDaClasse(pasta, { de, para, uri, position, nome }) {
         const resposta = de
             ? await this.pedir('workspace/willRenameFiles', { files: [{ oldUri: uriDe(de), newUri: uriDe(para) }] })
-            : await this.pedir('textDocument/rename', { textDocument: { uri }, position, newName: nome });
+            : await this.pedir('textDocument/rename', { textDocument: { uri: comoPhp(uri) }, position, newName: nome });
         const mudancas = resposta?.documentChanges ?? [];
         const arquivo = mudancas.find((m) => m.kind === 'rename');
         return {
@@ -116,8 +116,13 @@ class Tphp {
     }
 }
 
+/** Para o servidor, um .html com PHP é um .php comum: tem sugestões e erros de sintaxe, sem as regras do tphp. */
+const NO_SERVIDOR = '.da-ide.php';
+const comoPhp = (uri) => (/\.html?$/i.test(uri) ? uri + NO_SERVIDOR : uri);
+const semPhp = (uri) => (uri.endsWith(NO_SERVIDOR) ? uri.slice(0, -NO_SERVIDOR.length) : uri);
+
 /** Do jeito que a IDE escreve os caminhos, com a letra do disco igual. */
-const caminhoDe = (pasta, uri) => path.join(pasta, path.relative(pasta, fileURLToPath(uri)));
+const caminhoDe = (pasta, uri) => path.join(pasta, path.relative(pasta, fileURLToPath(semPhp(uri))));
 
 /** Igual ao que o Monaco gera: o servidor compara os endereços como texto. */
 function uriDe(caminho) {
