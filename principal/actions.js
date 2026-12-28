@@ -129,7 +129,7 @@ ${recuar(publica ? htaccessDaPublica(publica) : HTACCESS_DA_RAIZ, 10)}
 ${site ? conferirSite(site) : ''}`;
 }
 
-/** Num projeto PHP Types, o Git só tem os .tphp. */
+/** Num projeto PHP Types, o Git só tem o código com tipos. */
 const GERAR = `
       - name: Gerar os .php
         run: |
@@ -177,7 +177,7 @@ const HTACCESS_DA_RAIZ = `RewriteEngine On
 RewriteRule ^\\.well-known/ - [L]
 RewriteRule (^|/)\\. - [F]
 RewriteRule ^(vendor|storage|logs)/ - [F]
-RewriteRule ^(composer\\.(json|lock)|tphp\\.json)$ - [F]`;
+RewriteRule ^(composer\\.(json|lock)|(phptypes|tphp)\\.json)$ - [F]`;
 
 const recuar = (texto, espacos) => texto.replace(/^/gm, ' '.repeat(espacos));
 

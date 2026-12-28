@@ -25,7 +25,7 @@ const nomeDe = (caminho) => caminho.split(/[\\/]/).pop();
 const pastaDe = (caminho) => caminho.replace(/[\\/][^\\/]*$/, '');
 const juntar = (pasta, nome) => pasta.replace(/[\\/]$/, '') + (pasta.includes('\\') ? '\\' : '/') + nome;
 const estaSujo = (a) => a.modelo.getAlternativeVersionId() !== a.salvo;
-/** O servidor do tphp conhece este arquivo? O .php comum recebe só as sugestões. */
+/** O servidor do tphp conhece este arquivo? Num projeto PHP Padrão, sem as regras dos tipos. */
 const ehTphp = (a) => ['tphp', 'php'].includes(a.modelo.getLanguageId());
 
 /** Fica na cópia que o F5 roda: a IDE escreve por cima a cada mudança. */
@@ -245,7 +245,7 @@ async function gerarPhp(caminho) {
     mostrarProblemas();
     if (!gerado) {
         mostrarPainel('problemas');
-        recado(erros.length > 0 ? `${nomeDe(caminho)} tem erro, e o .php não foi gerado.` : mensagem);
+        recado(erros.length > 0 ? `${nomeDe(caminho)} tem erro, e o PHP não foi gerado.` : mensagem);
         return null;
     }
     return gerado;
@@ -460,7 +460,7 @@ async function excluir({ caminho, pasta }) {
     await desenharArvore();
 }
 
-/** Pede o nome na própria árvore. Aceita "pasta/arquivo.tphp". */
+/** Pede o nome na própria árvore. Aceita "pasta/arquivo.php". */
 async function novoItem(ehPasta) {
     if (!projeto) {
         return;
@@ -476,7 +476,7 @@ async function novoItem(ehPasta) {
     }
     await desenharArvore();
     const mae = [...$('arvore').children].find((l) => l.dataset.caminho === pasta);
-    const campo = criar('input', { placeholder: ehPasta ? 'nome da pasta' : 'arquivo.tphp', spellcheck: false });
+    const campo = criar('input', { placeholder: ehPasta ? 'nome da pasta' : 'arquivo.php', spellcheck: false });
     const linha = criar('div', { className: 'item' }, campo);
     linha.style.setProperty('--nivel', mae ? Number(mae.style.getPropertyValue('--nivel')) + 1 : 0);
     mae ? mae.after(linha) : $('arvore').prepend(linha);
@@ -575,7 +575,7 @@ function ativar(caminho) {
     }
     const aberto = abertos.get(caminho);
     editor.setModel(aberto?.modelo ?? null);
-    editor.updateOptions({ readOnly: caminho !== null && ehDaCopia(caminho), readOnlyMessage: { value: 'Este .php é gerado. Mude o .tphp.' } });
+    editor.updateOptions({ readOnly: caminho !== null && ehDaCopia(caminho), readOnlyMessage: { value: 'Este arquivo é gerado. Mude o original.' } });
     if (aberto?.visao) {
         editor.restoreViewState(aberto.visao);
     }
@@ -706,7 +706,7 @@ async function mudouNoDisco(mudancas) {
     if (mudancas.some((m) => m.estrutura) && !$('arvore').querySelector('input')) {
         await desenharArvore();
     }
-    if (mudancas.some((m) => ['composer.json', 'tphp.json'].some((n) => ficha?.pasta && m.caminho === juntar(ficha.pasta, n)))) {
+    if (mudancas.some((m) => ['composer.json', 'phptypes.json', 'tphp.json'].some((n) => ficha?.pasta && m.caminho === juntar(ficha.pasta, n)))) {
         await atualizarFicha();
     }
     for (const { caminho, existe } of mudancas) {
@@ -1016,7 +1016,7 @@ function prepararEditor(php, html, ...modos) {
     monaco.languages.register({ id: 'tphp', extensions: ['.tphp'] });
     monaco.languages.setMonarchTokensProvider('tphp', php.language);
     monaco.languages.setLanguageConfiguration('tphp', php.conf);
-    monaco.languages.registerRenameProvider('tphp', {
+    monaco.languages.registerRenameProvider(['tphp', 'php'], {
         resolveRenameLocation: async (modelo, posicao) => {
             const inicio = { startLineNumber: posicao.lineNumber, endLineNumber: posicao.lineNumber, startColumn: posicao.column, endColumn: posicao.column };
             try {

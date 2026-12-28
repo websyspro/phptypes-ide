@@ -281,8 +281,20 @@ kbd { font: inherit; }
 #nav-barra .icone:disabled { opacity: .35; pointer-events: none; }
 #nav-endereco { flex: 1; min-width: 0; height: 26px; margin: 0 4px; padding: 0 10px; font: inherit; font-size: 12px; color: inherit; background: var(--fundo); border: 1px solid var(--contorno); border-radius: 6px; }
 #nav-pagina { flex: 1; min-height: 0; display: flex; background: #fff; }
-#nav-pagina webview { flex: 1; }
-#nav-falha { position: absolute; inset: 36px 0 0; margin: 0; padding: 40px 24px; color: var(--fraco); background: var(--fundo); text-align: center; overflow-wrap: anywhere; }
+#nav-tela { flex: 1; min-width: 0; position: relative; display: flex; }
+#nav-tela webview { flex: 1; min-width: 0; }
+#nav-tela i { display: none; position: absolute; }
+#nav-aparelho { display: flex; align-items: center; justify-content: center; gap: 6px; height: 36px; flex: none; padding: 0 6px; color: var(--fraco); border-bottom: 1px solid var(--linha); }
+#nav-aparelho :is(select, input) { height: 24px; min-width: 0; padding: 0 4px; font: inherit; font-size: 12px; color: var(--texto); background: var(--fundo); border: 1px solid var(--contorno); border-radius: 5px; }
+#nav-aparelho input { width: 48px; flex: none; text-align: center; appearance: textfield; }
+#nav-aparelho input::-webkit-inner-spin-button { display: none; }
+#nav-pagina.aparelho { overflow: auto; padding: 16px 20px 20px; background: var(--realce); }
+.aparelho #nav-tela { flex: none; margin: 0 auto; background: #fff; box-shadow: 0 0 0 1px var(--contorno), 0 8px 24px #0006; }
+.aparelho #nav-tela i { display: block; border-radius: 3px; background: var(--contorno); }
+#nav-tela i:is(:hover, :active) { background: var(--verde); }
+#nav-alca-largura { right: -12px; top: calc(50% - 18px); width: 5px; height: 36px; cursor: ew-resize; }
+#nav-alca-altura { bottom: -12px; left: calc(50% - 18px); width: 36px; height: 5px; cursor: ns-resize; }
+#nav-falha { position: absolute; inset: 36px 0 0; z-index: 1; margin: 0; padding: 40px 24px; color: var(--fraco); background: var(--fundo); text-align: center; overflow-wrap: anywhere; }
 .arrastando #nav-pagina { pointer-events: none; }
 #divisor-navegador:hover, #divisor-navegador:active, #divisor:hover, #divisor:active, #divisor-painel:hover, #divisor-painel:active { background: var(--verde); }
 #painel.recolhido > :not(.titulo) { display: none; }

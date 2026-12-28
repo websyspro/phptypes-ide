@@ -16,9 +16,9 @@ const { gerarDist } = require('./dist');
 const { Sites } = require('./site');
 const { GitHub, repositorioDe } = require('./github');
 const { ARQUIVO: ARQUIVO_DO_ACTIONS } = require('./actions');
-const { espelhoDe, geradoDe } = require('./espelho');
+const { espelhoDe, geradoDe, ehCompilado } = require('./espelho');
 const { compilar, preparar, responde } = require('./execucao');
-const { protegerNavegador } = require('./navegador');
+const { protegerNavegador, emularAparelho } = require('./navegador');
 const { Versoes } = require('./versoes');
 
 const RAIZ = path.join(__dirname, '..');
@@ -404,12 +404,14 @@ const acoes = {
         return p.tphp.referencias(p.pasta, uri, posicao);
     },
     completar: (uri, ...a) => donoDoEndereco(uri).tphp.completar(uri, ...a),
+    /** O arquivo tem tipos e gera um PHP comum? */
+    ehCompilado: (caminho) => ehCompilado(donoDe(caminho).pasta, caminho),
     /** @returns {Promise<{ gerado?: string, erros?: object[], semPhp?: boolean, mensagem?: string }>} */
     compilarArquivo: async (caminho) => {
         const { pasta, arquivos, execucao } = donoDe(caminho);
         arquivos.dentro(caminho);
-        if (!/\.tphp$/i.test(caminho)) {
-            throw new Error('Só arquivos .tphp são compilados.');
+        if (!ehCompilado(pasta, caminho)) {
+            throw new Error('Só arquivos com tipos são compilados.');
         }
         const php = phps.doTphp(pasta);
         const r = php ? await compilar(php.caminho, pasta, false, { arquivo: caminho, saida: espelhoDe(pasta) }) : { semPhp: true };
@@ -420,7 +422,7 @@ const acoes = {
         return r.codigo === 0 ? { gerado: geradoDe(pasta, caminho) } : { erros: r.erros, mensagem: r.texto.trim() };
     },
     /**
-     * Compila o projeto, se ele tem .tphp, e roda um script do composer.json.
+     * Compila o projeto, se ele tem tipos, e roda um script do composer.json.
      * @returns {Promise<{ erros?: object[], semPhp?: boolean, mensagem?: string }>}
      */
     rodarScript: async (caminho, nome, ignorarTipos = false) => {
@@ -430,7 +432,7 @@ const acoes = {
             throw new Error('Os scripts ficam no composer.json.');
         }
         if (/\bphp-type\b/.test([lerComposer(path.dirname(caminho)).dados.scripts?.[nome]].flat().join('\n'))) {
-            scripts.rodar(phpDaPagina(pasta), path.dirname(caminho), nome); // ele precisa dos .tphp, que a cópia não tem
+            scripts.rodar(phpDaPagina(pasta), path.dirname(caminho), nome); // ele precisa dos originais, que a cópia não tem
             return {};
         }
         const r = await preparar(phps.doTphp(pasta)?.caminho, pasta, ignorarTipos);
@@ -465,6 +467,7 @@ const acoes = {
     },
     abrirNoNavegador: (pasta) => doProjeto(pasta).execucao.abrirNavegador(),
     /** A página do projeto, no painel ao lado do editor. */
+    emularAparelho: (id, aparelho) => emularAparelho(janela, id, aparelho),
     mostrarPagina: (pasta) => doProjeto(pasta).execucao.mostrarPagina(),
     phps: () => {
         const { pasta } = doProjeto();

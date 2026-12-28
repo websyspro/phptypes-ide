@@ -185,7 +185,7 @@ async function testar(tela) {
     assert.match((await primeiro('\\composer.json'))[2], /tem um erro/);
     await js(`editor.setValue('{}'); salvarTudo()`);
     assert.match((await primeiro('\\composer.json'))[2], /ainda não tem/);
-    assert.strictEqual((await primeiro('\\ola.tphp'))[0], 'Gerar o .php deste arquivo');
+    assert.strictEqual((await primeiro('\\ola.tphp'))[0], 'Gerar o PHP deste arquivo');
     assert.strictEqual((await primeiro('\\vendor\\a\\composer.json'))[0], 'Renomear arquivo');
     console.log('ok sem scripts, com erro e no vendor');
     await js("$('saida').textContent = ''; rodarScript(projeto.pasta + '\\\\sub\\\\composer.json', 'da-sub')");

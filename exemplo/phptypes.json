@@ -1,3 +1,4 @@
 {
+  "tipos": true,
   "servidor": { "porta": 8000 }
 }

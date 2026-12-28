@@ -65,7 +65,7 @@ async function abrirFicha(novo, valores) {
     $('ficha-titulo').textContent = nomeDaFicha();
     $('ficha').querySelectorAll('[data-so]').forEach((e) => { e.hidden = (e.dataset.so === 'novo') !== novo; });
     $('ficha').querySelectorAll('[data-alvo]').forEach((e) => { e.hidden = false; });
-    $('ficha-tipo').textContent = valores.tipo === 'types' ? 'PHP Types, com arquivos .tphp' : 'PHP Padrão, com arquivos .php';
+    $('ficha-tipo').textContent = valores.tipo === 'types' ? 'PHP Types, com tipos conferidos' : 'PHP Padrão';
     $('ficha-enviar').textContent = novo ? 'Criar projeto' : 'Salvar';
     campoDe('php').replaceChildren(...valores.phps.map((p) => new Option(`PHP ${p.versao}`, p.caminho)));
     const licencas = { ...(novo ? {} : { '': 'Não informada' }), ...LICENCAS };
@@ -183,7 +183,7 @@ async function criarNovo() {
 
 /** A ficha muda estes arquivos no disco; o que está no editor vai antes. */
 async function salvarArquivosDaFicha(pasta) {
-    for (const nome of ['composer.json', 'tphp.json']) {
+    for (const nome of ['composer.json', 'phptypes.json', 'tphp.json']) {
         const aberto = abertos.get(juntar(pasta, nome));
         if (aberto && estaSujo(aberto)) {
             await salvar(aberto);

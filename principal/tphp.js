@@ -108,7 +108,7 @@ class Tphp {
 
     mudouNoDisco(mudancas) {
         const changes = mudancas
-            .filter((m) => /\.t?php$/i.test(m.caminho))
+            .filter((m) => /(\.t?php|[\\/]phptypes\.json)$/i.test(m.caminho))
             .map((m) => ({ uri: uriDe(m.caminho), type: m.existe ? 2 : 3 }));
         if (changes.length > 0) {
             this.cliente?.notificar('workspace/didChangeWatchedFiles', { changes });
@@ -116,7 +116,7 @@ class Tphp {
     }
 }
 
-/** Para o servidor, um .html com PHP é um .php comum: tem sugestões e erros de sintaxe, sem as regras do tphp. */
+/** Para o servidor, um .html com PHP é um .php comum: tem sugestões, erros e, num projeto PHP Types, os tipos. */
 const NO_SERVIDOR = '.da-ide.php';
 const comoPhp = (uri) => (/\.html?$/i.test(uri) ? uri + NO_SERVIDOR : uri);
 const semPhp = (uri) => (uri.endsWith(NO_SERVIDOR) ? uri.slice(0, -NO_SERVIDOR.length) : uri);

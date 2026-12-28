@@ -1,5 +1,5 @@
 'use strict';
-/* global ponte, $, criar, tentar, medidas, medir, entre, arrastar, projetos, abrirSite, ATALHOS */
+/* global ponte, $, criar, tentar, medidas, medir, entre, arrastar, projetos, abrirSite, ATALHOS, medirAparelho, emular, ligarAparelho */
 
 const MAXIMO_DO_NAVEGADOR = 1024;
 const MINIMO_DO_NAVEGADOR = 320;
@@ -24,7 +24,7 @@ function mostrarPagina({ pasta, endereco }) {
     pagina.setAttribute('src', endereco);
     navegador = { pasta, inicio: endereco, pagina, pronta: false };
     ligarPagina(navegador);
-    $('nav-pagina').append(pagina);
+    $('nav-tela').append(pagina);
     $('navegador').hidden = $('divisor-navegador').hidden = false;
     $('navegador').setAttribute('aria-label', `Página de ${projetos.get(pasta)?.nome}`);
     $('nav-endereco').value = endereco;
@@ -38,6 +38,7 @@ function ligarPagina(este) {
     pagina.addEventListener('dom-ready', seAtual(() => {
         este.pronta = true;
         atualizarBarra();
+        tentar(emular);
     }));
     const andou = seAtual((e) => {
         if (e.isMainFrame !== false) {
@@ -95,6 +96,7 @@ function medirNavegador() {
     const padrao = innerWidth - MAXIMO_DO_NAVEGADOR >= ESPACO_DA_IDE ? MAXIMO_DO_NAVEGADOR : innerWidth * 0.4;
     const maximo = Math.min(MAXIMO_DO_NAVEGADOR, innerWidth * 0.6);
     $('navegador').style.width = `${entre(MINIMO_DO_NAVEGADOR, medidas.navegador ?? padrao, maximo)}px`;
+    medirAparelho();
 }
 
 function ligarNavegador() {
@@ -117,6 +119,7 @@ function ligarNavegador() {
     arrastar($('divisor-navegador'), (e) => medir('navegador', entre(MINIMO_DO_NAVEGADOR, innerWidth - e.clientX, MAXIMO_DO_NAVEGADOR)));
     $('divisor-navegador').ondblclick = () => medir('navegador', undefined); // volta ao tamanho de costume
     window.addEventListener('resize', medirNavegador);
+    ligarAparelho();
     ponte.ao('pagina', mostrarPagina);
     ponte.ao('tecla', (tecla) => tentar(ATALHOS[tecla]));
 }

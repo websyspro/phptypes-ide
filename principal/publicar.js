@@ -6,6 +6,7 @@ const path = require('path');
 const { execFile } = require('child_process');
 const { NOME, lerComposer, mudarComposer } = require('./composer-json');
 const { gerarDist, arquivosDoPacote } = require('./dist');
+const { ehGerado } = require('./espelho');
 const { DIST } = require('./espelho');
 
 const VERSAO = /^(\d+)\.(\d+)\.(\d+)(?:-(?:alpha|beta|RC)\d*)?$/;
@@ -77,7 +78,7 @@ class Publicador {
     /** @returns {Promise<string[]>} arquivos que entrariam em um commit agora, sem os .php gerados */
     async mudancas(pasta) {
         const { saida } = await this.git(pasta, ['status', '--porcelain', '-z', '--no-renames', '--untracked-files=all']);
-        return saida.split('\0').filter(Boolean).map((l) => l.slice(3)).filter((nome) => !ehGerado(pasta, nome));
+        return saida.split('\0').filter(Boolean).map((l) => l.slice(3)).filter((nome) => !ehGerado(path.join(pasta, nome)));
     }
 
     /**
@@ -235,7 +236,7 @@ class Publicador {
     async guardar(pasta, mensagem) {
         await this.git(pasta, ['add', '--all']);
         const { saida } = await this.git(pasta, ['ls-files', '-z']);
-        const gerados = saida.split('\0').filter((nome) => ehGerado(pasta, nome));
+        const gerados = saida.split('\0').filter((nome) => ehGerado(path.join(pasta, nome)));
         for (let i = 0; i < gerados.length; i += 100) { // o Windows limita o tamanho do comando
             await this.git(pasta, ['--literal-pathspecs', 'rm', '--cached', '--quiet', '--', ...gerados.slice(i, i + 100)]);
         }
@@ -340,8 +341,6 @@ function copiarDist(pasta, copia) {
     }
 }
 
-/** Um .php que saiu do .tphp ao lado. */
-const ehGerado = (pasta, nome) => /\.php$/i.test(nome) && fs.existsSync(path.join(pasta, nome.replace(/php$/i, 'tphp')));
 
 function acharGit() {
     const nome = process.platform === 'win32' ? 'git.exe' : 'git';

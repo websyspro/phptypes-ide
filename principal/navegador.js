@@ -1,6 +1,6 @@
 'use strict';
 
-const { session, shell } = require('electron');
+const { session, shell, webContents } = require('electron');
 
 /** Separa os cookies e as permissões do site dos da IDE. */
 const PARTICAO = 'persist:navegador';
@@ -53,4 +53,52 @@ function usarTecla(pagina, evento, { type, control, shift, alt, key }, avisarTec
     }
 }
 
-module.exports = { protegerNavegador };
+/** Como cada sistema se apresenta aos sites. */
+const SISTEMAS = {
+    android: (chrome) => ({
+        userAgent: `Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${chrome}.0.0.0 Mobile Safari/537.36`,
+        platform: 'Linux armv81',
+        userAgentMetadata: {
+            brands: [{ brand: 'Chromium', version: chrome }, { brand: 'Google Chrome', version: chrome }],
+            platform: 'Android', platformVersion: '15.0.0', architecture: '', model: '', mobile: true,
+        },
+    }),
+    iphone: () => ({
+        userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1',
+        platform: 'iPhone',
+    }),
+    ipad: () => ({
+        userAgent: 'Mozilla/5.0 (iPad; CPU OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1',
+        platform: 'iPad',
+    }),
+};
+
+/**
+ * A página do painel passa a se ver em um celular, como no modo aparelho do Chrome: tamanho, toque e identificação.
+ * @param {number} id a página, um <webview> da janela
+ * @param {?{ largura: number, altura: number, escala: number, sistema: string }} aparelho null volta ao computador
+ */
+async function emularAparelho(janela, id, aparelho) {
+    const pagina = webContents.fromId(id);
+    if (pagina?.getType() !== 'webview' || pagina.hostWebContents !== janela.webContents) {
+        throw new Error('A página do painel já fechou.');
+    }
+    const depurador = pagina.debugger;
+    if (aparelho === null) {
+        depurador.isAttached() && depurador.detach(); // desfaz tudo
+        return;
+    }
+    const { largura, altura, escala, sistema } = aparelho;
+    if (![largura, altura, escala].every((n) => Number.isFinite(n) && n > 0) || !Object.hasOwn(SISTEMAS, sistema)) {
+        throw new Error('Este aparelho não existe.');
+    }
+    depurador.isAttached() || depurador.attach('1.3');
+    const mudar = (comando, dados) => depurador.sendCommand(`Emulation.${comando}`, dados);
+    await Promise.all([
+        mudar('setDeviceMetricsOverride', { width: largura, height: altura, screenWidth: largura, screenHeight: altura, deviceScaleFactor: 0, mobile: true, scale: escala }),
+        mudar('setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 }),
+        mudar('setUserAgentOverride', SISTEMAS[sistema](process.versions.chrome.split('.')[0])),
+    ]);
+}
+
+module.exports = { protegerNavegador, emularAparelho };

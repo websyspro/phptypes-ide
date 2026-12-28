@@ -113,8 +113,8 @@
           <fieldset>
             <span class="rotulo" id="ficha-r1">Projeto</span>
             <div class="opcoes" role="radiogroup" aria-labelledby="ficha-r1" data-so="novo">
-              <label><input type="radio" name="tipo" value="types">PHP Types<small>Arquivos .tphp, com tipos conferidos e hot reload</small></label>
-              <label><input type="radio" name="tipo" value="php">PHP Padrão<small>Arquivos .php, com hot reload</small></label>
+              <label><input type="radio" name="tipo" value="types">PHP Types<small>PHP com tipos conferidos e hot reload</small></label>
+              <label><input type="radio" name="tipo" value="php">PHP Padrão<small>PHP comum, com hot reload</small></label>
             </div>
             <span id="ficha-tipo" data-so="editar"></span>
             <label for="ficha-onde" data-so="novo">Pasta</label>
@@ -290,8 +290,17 @@
       <input id="nav-endereco" aria-label="Endereço da página" spellcheck="false" autocomplete="off">
       <button type="button" id="nav-fechar" class="icone" title="Fechar e parar o servidor" aria-label="Fechar e parar o servidor"><span data-icone="fechar"></span></button>
       <button type="button" id="nav-externo" class="icone" title="Abrir no navegador" aria-label="Abrir no navegador"><span data-icone="externo"></span></button>
+      <button type="button" id="nav-celular" class="icone"></button>
     </form>
-    <div id="nav-pagina"></div>
+    <div id="nav-aparelho" role="toolbar" aria-label="Aparelho" hidden>
+      <select id="nav-modelo" title="Aparelho" aria-label="Aparelho"></select>
+      <input id="nav-largura" type="number" min="200" max="3000" title="Largura" aria-label="Largura">
+      <span aria-hidden="true">×</span>
+      <input id="nav-altura" type="number" min="200" max="3000" title="Altura" aria-label="Altura">
+      <select id="nav-zoom" title="Zoom" aria-label="Zoom"></select>
+      <button type="button" id="nav-girar" class="icone" title="Girar" aria-label="Girar"><span data-icone="girar"></span></button>
+    </div>
+    <div id="nav-pagina"><div id="nav-tela"><i id="nav-alca-largura"></i><i id="nav-alca-altura"></i></div></div>
     <p id="nav-falha" role="status" hidden></p>
   </section>
 </main>
@@ -308,6 +317,7 @@
 <script src="publicar.js"></script>
 <script src="site.js"></script>
 <script src="navegador.js"></script>
+<script src="aparelho.js"></script>
 <script src="pesquisa.js"></script>
 <script src="dicas.js"></script>
 <script src="regioes.js"></script>

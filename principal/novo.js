@@ -4,16 +4,16 @@ const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
 const { REPOSITORIO } = require('./publicar');
-const { PACOTE_DOS_TIPOS, camposDoComposer, camposDoServidor, gravarTphpJson } = require('./projeto');
+const { gravarConfig } = require('./configuracao');
+const { PACOTE_DOS_TIPOS, camposDoComposer, camposDoServidor } = require('./projeto');
 
 /** Cada tipo tem em modelos/ um começo para site, para API e para library, escritos no namespace App. */
 const TIPOS = {
-    php: { minima: '7.4', extensao: 'php', composer: {} },
+    php: { minima: '7.4', composer: {} },
     types: {
         minima: '8.1',
-        extensao: 'tphp',
         composer: {
-            'require-dev': { [PACOTE_DOS_TIPOS]: '^1.0' },
+            'require-dev': { [PACOTE_DOS_TIPOS]: '^1.2' },
             scripts: { build: '@php vendor/bin/php-type --build' },
         },
     },
@@ -77,7 +77,7 @@ async function criarProjeto(pedido, { composer, php, git, etapa }) {
             autoload: { 'psr-4': { [`${namespace}\\`]: 'src/' } },
         });
         fs.writeFileSync(path.join(pasta, '.gitignore'), '/vendor/\n.env\n.env.*\n!.env.example\n');
-        gravarTphpJson(pasta, { servidor: { ...servidor, ...(ehSite && { pasta: 'public' }) } });
+        gravarConfig(pasta, { tipos: tipo === 'types', servidor: { ...servidor, ...(ehSite && { pasta: 'public' }) } });
         etapa('Preparando o Composer…');
         terminou = await composer.mudar(php.caminho, pasta, ['install']);
         if (terminou && repositorio) {
@@ -93,12 +93,12 @@ async function criarProjeto(pedido, { composer, php, git, etapa }) {
             await fs.promises.rm(pasta, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
         }
     }
-    return terminou ? { pasta, abrir: path.join(pasta, `${COMECO[modelo]}.${escolhido.extensao}`) } : null;
+    return terminou ? { pasta, abrir: path.join(pasta, `${COMECO[modelo]}.php`) } : null;
 }
 
 function copiarModelo(modelo, pasta, namespace) {
     fs.cpSync(modelo, pasta, { recursive: true, errorOnExist: true });
-    for (const nome of fs.readdirSync(pasta, { recursive: true }).filter((n) => /\.t?php$/.test(n))) {
+    for (const nome of fs.readdirSync(pasta, { recursive: true }).filter((n) => n.endsWith('.php'))) {
         const caminho = path.join(pasta, nome);
         fs.writeFileSync(caminho, fs.readFileSync(caminho, 'utf8').replace(/(?<=^(?:namespace|use) )App(?=[\\;])/gm, () => namespace));
     }

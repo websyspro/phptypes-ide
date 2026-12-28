@@ -3,6 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const { NOME, lerComposer, mudarComposer } = require('./composer-json');
+const { lerConfig, gravarConfig, comTipos } = require('./configuracao');
 const { temTphp } = require('./espelho');
 
 const PACOTE_DOS_TIPOS = 'websyspro/phptypes';
@@ -11,19 +12,25 @@ const PORTA_PADRAO = 8000;
 const ALVOS = ['ui', 'api'];
 const TIPOS_DO_COMPOSER = ['project', 'library'];
 
-/** É um projeto PHP Types? Os outros são PHP padrão. */
+/** É um projeto PHP Types? Os outros são PHP padrão. Os de antes do phptypes.json não têm "tipos": vale o que há neles. */
 async function temTipos(pasta) {
+    if (comTipos(pasta)) {
+        return true;
+    }
     let dados = {};
     try {
+        if (lerConfig(pasta).tipos === false) {
+            return await temTphp(pasta);
+        }
         ({ dados } = lerComposer(pasta));
-    } catch { /* o composer.json tem um erro */ }
+    } catch { /* um dos arquivos tem um erro */ }
     return Boolean(dados.require?.[PACOTE_DOS_TIPOS] ?? dados['require-dev']?.[PACOTE_DOS_TIPOS]) || temTphp(pasta);
 }
 
 /** O que a aba de configurações mostra. */
 async function lerProjeto(pasta) {
     const { dados } = lerComposer(pasta);
-    const { servidor = {} } = lerTphpJson(pasta);
+    const { servidor = {} } = lerConfig(pasta);
     const { name, email } = dados.authors?.[0] ?? {};
     return {
         tipo: await temTipos(pasta) ? 'types' : 'php',
@@ -50,13 +57,13 @@ function gravarProjeto(pasta, mudancas) {
         const autores = [...(novo ? [{ ...primeiro, email: undefined, ...novo }] : []), ...outros];
         noComposer.authors = autores.length > 0 ? autores : undefined;
     }
-    const dados = lerTphpJson(pasta);
+    const dados = lerConfig(pasta);
     const servidor = camposDoServidor(mudancas);
     if (Object.keys(noComposer).length > 0) {
         mudarComposer(pasta, noComposer);
     }
     if (Object.keys(servidor).length > 0) {
-        gravarTphpJson(pasta, { ...dados, servidor: { ...dados.servidor, ...servidor } });
+        gravarConfig(pasta, { ...dados, servidor: { ...dados.servidor, ...servidor } });
     }
 }
 
@@ -89,13 +96,13 @@ function lerAutor(texto) {
 /** @returns {?number} null se o projeto não existe mais */
 function portaDe(pasta) {
     try {
-        return fs.existsSync(pasta) ? lerTphpJson(pasta).servidor?.porta ?? PORTA_PADRAO : null;
+        return fs.existsSync(pasta) ? lerConfig(pasta).servidor?.porta ?? PORTA_PADRAO : null;
     } catch {
-        return null; // o tphp.json tem um erro
+        return null; // o phptypes.json tem um erro
     }
 }
 
-/** Confere os campos e dá a eles os nomes do "servidor", no tphp.json. */
+/** Confere os campos e dá a eles os nomes do "servidor", no phptypes.json. */
 function camposDoServidor({ porta, alvo }) {
     if (porta !== undefined && (!Number.isInteger(porta) || porta < 1 || porta > 65535)) {
         throw new Error('A porta precisa ser um número de 1 a 65535.');
@@ -106,18 +113,4 @@ function camposDoServidor({ porta, alvo }) {
     return { ...(porta !== undefined && { porta }), ...(alvo !== undefined && { tipo: alvo }) };
 }
 
-function lerTphpJson(pasta) {
-    const caminho = path.join(pasta, 'tphp.json');
-    if (!fs.existsSync(caminho)) {
-        return {};
-    }
-    try {
-        return JSON.parse(fs.readFileSync(caminho, 'utf8').replace(/^\ufeff/, '')) ?? {};
-    } catch (e) {
-        throw new Error(`O tphp.json tem um erro: ${e.message}`);
-    }
-}
-
-const gravarTphpJson = (pasta, dados) => fs.writeFileSync(path.join(pasta, 'tphp.json'), JSON.stringify(dados, null, 2) + '\n');
-
-module.exports = { PACOTE_DOS_TIPOS, temTipos, lerProjeto, gravarProjeto, camposDoComposer, camposDoServidor, gravarTphpJson, portaDe };
+module.exports = { PACOTE_DOS_TIPOS, temTipos, lerProjeto, gravarProjeto, camposDoComposer, camposDoServidor, portaDe };

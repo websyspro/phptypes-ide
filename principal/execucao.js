@@ -7,7 +7,8 @@ const readline = require('readline');
 const { execFile, spawn } = require('child_process');
 const { createHash } = require('crypto');
 const { shell } = require('electron');
-const { espelhoDe, geradoDe, temTphp, sincronizar, comOriginais } = require('./espelho');
+const { nomeEm, lerConfig } = require('./configuracao');
+const { espelhoDe, geradoDe, ehGerado, ehCompilado, temCompilados, sincronizar, comOriginais } = require('./espelho');
 const { Recarga, DO_SITE } = require('./recarga');
 const { PASTA_TPHP } = require('./tphp');
 
@@ -16,7 +17,7 @@ const PORTA_PADRAO = 8000;
 const MUITOS = 10; // a partir daqui, compilar a pasta toda é mais rápido
 const CONEXAO = /^\[[^\]]+\] \S+:\d+ (Accepted|Closing|Closed without sending a request.*)$/;
 
-/** O F5: compila os .tphp, sobe o "php -S" e mostra a página, que se atualiza quando os arquivos mudam. */
+/** O F5: compila o que tem tipos, sobe o "php -S" e mostra a página, que se atualiza quando os arquivos mudam. */
 class Execucao {
     /** @param {(porta: number) => ?string} quemUsa o outro projeto da janela que usa a porta */
     constructor(avisar, quemUsa) {
@@ -26,7 +27,7 @@ class Execucao {
         this.endereco = null;
         this.recarga = new Recarga();
         this.salvos = new Set(); // gravados pela IDE, ainda não avisados pelo disco
-        this.errosDaRecarga = new Map(); // .tphp => erros
+        this.errosDaRecarga = new Map(); // arquivo => erros
         this.fila = Promise.resolve();
     }
 
@@ -51,7 +52,7 @@ class Execucao {
         const { onde } = compilacao;
         const raiz = path.join(onde, path.relative(pasta, doProjeto));
         if (this.processo && this.raiz !== raiz) {
-            await this.parar(); // o projeto ganhou ou perdeu os .tphp
+            await this.parar(); // o projeto passou a ter tipos, ou deixou de ter
         }
         if (this.processo === null) {
             if (await responde(porta)) {
@@ -88,7 +89,7 @@ class Execucao {
         this.recarga.ligar(ligada);
     }
 
-    /** Com o servidor ligado: compila os .tphp que mudaram e atualiza o navegador. Uma leva por vez. */
+    /** Com o servidor ligado: compila os que mudaram e atualiza o navegador. Uma leva por vez. */
     mudou(mudancas) {
         if (this.processo && this.sessao && (this.recarga.ligada || this.sessao.comEspelho)) {
             this.fila = this.fila.then(() => this.atualizar(mudancas)).catch((e) => this.escrever(`Hot reload: ${e.message}\n`));
@@ -111,22 +112,21 @@ class Execucao {
         if (!this.recarga.ligada) {
             return;
         }
-        const doTphp = mudancas.filter((m) => /\.tphp$/i.test(m.caminho));
+        const comTipos = mudancas.filter((m) => ehCompilado(sessao.pasta, m.caminho));
         const doSite = mudancas.map((m) => m.caminho).filter((c) => {
             const daIde = this.salvos.delete(c.toLowerCase());
-            const gerado = /\.php$/i.test(c) && fs.existsSync(c.replace(/php$/i, 'tphp'));
-            return DO_SITE.test(c) && !gerado && (daIde || !this.recarga.foiOSite(c));
+            return DO_SITE.test(c) && !ehGerado(c) && !comTipos.some((m) => m.caminho === c) && (daIde || !this.recarga.foiOSite(c));
         });
-        if (doTphp.length === 0 && doSite.length === 0 && semGerado.length === 0) {
+        if (comTipos.length === 0 && doSite.length === 0 && semGerado.length === 0) {
             return;
         }
-        if (doTphp.length > 0 && !sessao.comEspelho) {
-            this.escrever('O projeto agora tem .tphp. Aperte F5 para ele rodar com os .php gerados.\n');
+        if (comTipos.length > 0 && !sessao.comEspelho) {
+            this.escrever('O projeto agora é PHP Types. Aperte F5 para ele rodar com os .php gerados.\n');
             return;
         }
 
-        const compilar = [...new Set([...doTphp.filter((m) => m.existe).map((m) => m.caminho), ...semGerado])];
-        doTphp.forEach((m) => this.errosDaRecarga.delete(m.caminho));
+        const compilar = [...new Set([...comTipos.filter((m) => m.existe).map((m) => m.caminho), ...semGerado])];
+        comTipos.forEach((m) => this.errosDaRecarga.delete(m.caminho));
         for (const arquivo of compilar.length > MUITOS ? [null] : compilar) {
             await this.recompilar(sessao, arquivo);
         }
@@ -141,7 +141,7 @@ class Execucao {
         if (erros.length > 0) {
             this.recarga.mostrarErros(erros);
         } else {
-            const soEstilos = compilar.length === 0 && doTphp.length === 0 && doSite.every((c) => /\.css$/i.test(c));
+            const soEstilos = compilar.length === 0 && comTipos.length === 0 && doSite.every((c) => /\.css$/i.test(c));
             this.recarga.recarregar(soEstilos ? doSite.map((c) => path.basename(c)) : []);
         }
     }
@@ -163,8 +163,8 @@ class Execucao {
     }
 
     /** Se algum estiver aberto em uma aba, ela se atualiza. */
-    mostrarGerados(pasta, tphps) {
-        this.avisar('mudou-no-disco', tphps.map((c) => ({ caminho: geradoDe(pasta, path.resolve(c)), estrutura: false, existe: true })));
+    mostrarGerados(pasta, compilados) {
+        this.avisar('mudou-no-disco', compilados.map((c) => ({ caminho: geradoDe(pasta, path.resolve(c)), estrutura: false, existe: true })));
     }
 
     async subir(php, raiz, porta, pasta) {
@@ -245,39 +245,30 @@ class Execucao {
     }
 }
 
-/** tphp.json: { "servidor": { "porta": 8000, "pasta": "public", "tipo": "api" } }. Sem o tipo, é um site. */
+/** O "servidor" do phptypes.json. Sem o tipo, é um site. */
 function lerConfiguracao(pasta) {
-    const caminho = path.join(pasta, 'tphp.json');
-    let servidor = {};
-    if (fs.existsSync(caminho)) {
-        try {
-            servidor = JSON.parse(fs.readFileSync(caminho, 'utf8')).servidor ?? {};
-        } catch (e) {
-            throw new Error(`O tphp.json tem um erro: ${e.message}`);
-        }
-    }
-
+    const { servidor = {} } = lerConfig(pasta);
     const porta = servidor.porta ?? PORTA_PADRAO;
     if (!Number.isInteger(porta) || porta < 1 || porta > 65535) {
-        throw new Error('No tphp.json, "porta" precisa ser um número de 1 a 65535.');
+        throw new Error(`No ${nomeEm(pasta)}, "porta" precisa ser um número de 1 a 65535.`);
     }
     const publica = path.join(pasta, 'public');
     const raiz = servidor.pasta !== undefined
         ? path.resolve(pasta, String(servidor.pasta))
         : (fs.existsSync(publica) ? publica : pasta);
     if (!dentroDe(pasta, raiz) || !fs.existsSync(raiz)) {
-        throw new Error(`No tphp.json, a pasta "${servidor.pasta}" não existe no projeto.`);
+        throw new Error(`No ${nomeEm(pasta)}, a pasta "${servidor.pasta}" não existe no projeto.`);
     }
     return { porta, raiz, ehApi: servidor.tipo === 'api' };
 }
 
 /**
- * Deixa o projeto pronto para rodar. Com .tphp, ele roda da cópia, que tem os .php gerados.
+ * Deixa o projeto pronto para rodar. O que tem tipos roda da cópia, que tem os .php gerados.
  * @param {?string} php null se não há um que sirva para o tphp
  * @returns {Promise<{ semPhp: boolean, codigo: number, texto: string, erros: object[], gerados: string[], onde: string }>}
  */
 async function preparar(php, pasta, ignorarTipos) {
-    if (!await temTphp(pasta)) {
+    if (!await temCompilados(pasta)) {
         return { semPhp: false, codigo: 0, texto: '', erros: [], gerados: [], onde: pasta };
     }
     const onde = espelhoDe(pasta);
@@ -289,8 +280,8 @@ async function preparar(php, pasta, ignorarTipos) {
 }
 
 /**
- * @param {{ arquivo?: ?string, saida?: string, build?: boolean }} opcoes arquivo: um .tphp só; sem ele, compila a pasta toda.
- *     saida: onde ficam os .php; sem ela, ao lado de cada .tphp. build: monta a dist
+ * @param {{ arquivo?: ?string, saida?: string, build?: boolean }} opcoes arquivo: um só; sem ele, compila a pasta toda.
+ *     saida: onde ficam os gerados; sem ela, ao lado de cada .tphp. build: monta a dist
  */
 function compilar(php, pasta, ignorarTipos, { arquivo = null, saida, build = false } = {}) {
     // Avisos de extensões do php.ini não são problemas do projeto.
@@ -302,8 +293,8 @@ function compilar(php, pasta, ignorarTipos, { arquivo = null, saida, build = fal
                 semPhp: erro?.code === 'ENOENT',
                 codigo: erro ? 1 : 0,
                 texto: saida + erros,
-                gerados: [...saida.matchAll(/^(.+?\.tphp) -> /gm)].map((m) => m[1]),
-                erros: [...erros.matchAll(/^(.+?\.tphp):(\d+): (.*?)\r?$/gm)]
+                gerados: [...saida.matchAll(/^(.+?\.(?:t?php|html?)) -> /gm)].map((m) => m[1]),
+                erros: [...erros.matchAll(/^(.+?\.(?:t?php|html?)):(\d+): (.*?)\r?$/gm)]
                     .map(([, arquivo, linha, mensagem]) => ({ arquivo, linha: Number(linha), mensagem })),
             });
         });

@@ -7,8 +7,9 @@ const comProjeto = () => projeto !== null;
 const FORMATA = /\.(html?|css|scss|less|js|mjs|cjs|ts|json)$/i;
 /** Com PHP no meio, formatar o HTML estragaria o código. */
 const podeFormatar = () => FORMATA.test(ativo) && !ehTphp(abertos.get(ativo));
-const RENOMEIA = /\.(tphp|html?|css|scss|less|js|mjs|cjs|ts)$/i;
-const nomeDoRenomear = () => (/\.tphp$/i.test(ativo ?? '') ? 'Renomear classe' : 'Renomear nome');
+const RENOMEIA = /\.(t?php|html?|css|scss|less|js|mjs|cjs|ts)$/i;
+const podeRenomear = () => RENOMEIA.test(ativo) && !ehDaCopia(ativo);
+const nomeDoRenomear = () => (/\.t?php$/i.test(ativo ?? '') ? 'Renomear classe' : 'Renomear nome');
 const comArquivo = () => ativo !== null && abaNaFrente() === ativo;
 const noEditor = (acao) => () => {
     editor.focus();
@@ -58,7 +59,7 @@ const MENUS = {
         null,
         ['Comentar linha', noEditor('editor.action.commentLine'), 'Ctrl+/', comArquivo],
         ['Formatar documento', noEditor('editor.action.formatDocument'), 'Shift+Alt+F', () => comArquivo() && podeFormatar(), 'HTML, CSS, JavaScript e JSON'],
-        [nomeDoRenomear(), noEditor('editor.action.rename'), 'F2', () => comArquivo() && RENOMEIA.test(ativo)],
+        [nomeDoRenomear(), noEditor('editor.action.rename'), 'F2', () => comArquivo() && podeRenomear()],
         ['Selecionar tudo', noEditor('editor.action.selectAll'), 'Ctrl+A', comArquivo],
     ],
     Exibir: () => [
@@ -186,12 +187,12 @@ async function itensDoArquivo(caminho, naLista = false) {
     const item = { caminho, nome: nomeDe(caminho), pasta: false };
     return [
         ...await itensDoComposer(caminho),
-        ...(/\.tphp$/i.test(caminho) ? [
-            ['Gerar o .php deste arquivo', async () => {
+        ...(await ponte.ehCompilado(caminho) ? [
+            ['Gerar o PHP deste arquivo', async () => {
                 const gerado = await gerarPhp(caminho);
                 gerado && recado(`${nomeDe(gerado)} gerado.`, []);
             }],
-            ['Ver o .php gerado', async () => {
+            ['Ver o PHP gerado', async () => {
                 const gerado = await gerarPhp(caminho); // sempre o de agora
                 gerado && await abrirArquivo(gerado);
             }],
@@ -257,7 +258,7 @@ async function menuDoEditor(e) {
         null,
         ...(/\.(json|lock)$/i.test(ativo) ? [] : [['Comentar linha', noEditor('editor.action.commentLine'), 'Ctrl+/']]), // JSON não tem comentário
         ...(podeFormatar() ? [['Formatar documento', noEditor('editor.action.formatDocument'), 'Shift+Alt+F']] : []),
-        ...(RENOMEIA.test(ativo) ? [[nomeDoRenomear(), noEditor('editor.action.rename'), 'F2']] : []),
+        ...(podeRenomear() ? [[nomeDoRenomear(), noEditor('editor.action.rename'), 'F2']] : []),
         null,
         ...doArquivo,
     ].filter((item, i, todos) => item !== null || todos[i - 1] !== null));

@@ -16,6 +16,12 @@ const PORTA = 18480;
 fs.mkdirSync(onde);
 process.env.PHPTYPES_DADOS = path.join(base, 'dados');
 delete process.env.PHPTYPES_SEM_NAVEGADOR;
+// A biblioteca daqui, e não a publicada, que pode ser mais antiga.
+process.env.COMPOSER_HOME = path.join(base, 'composer');
+fs.mkdirSync(process.env.COMPOSER_HOME);
+fs.writeFileSync(path.join(process.env.COMPOSER_HOME, 'config.json'), JSON.stringify({ repositories: [{
+    type: 'path', url: fs.realpathSync(path.join(__dirname, '..', 'node_modules', 'tphp')), options: { symlink: false, versions: { 'websyspro/phptypes': '1.2.0' } },
+}] }));
 let aberturas = 0;
 require('electron').shell.openExternal = async () => { aberturas++; }; // conta em vez de abrir
 const limite = setTimeout(() => terminar(new Error('passou de 100 segundos')), 100_000);
@@ -125,14 +131,14 @@ async function testar(tela) {
     await js("$('ficha').scrollTop = 9999");
     await foto('38-novo-git');
     await enviar();
-    await espera('PHP Types criado e aberto', "ficha === null && projeto?.nome === 'minha-loja' && /index\\.tphp$/.test(ativo)", 40);
+    await espera('PHP Types criado e aberto', "ficha === null && projeto?.nome === 'minha-loja' && /index\\.php$/.test(ativo)", 40);
     assert.deepStrictEqual(composer('minha-loja'), {
         name: 'teste/minha-loja', description: 'Uma "loja"', type: 'project', license: 'proprietary',
         authors: [{ name: 'Ana Lima', email: 'ana@example.com' }],
-        require: { php: '>=8.1' }, 'require-dev': { 'websyspro/phptypes': '^1.0' }, scripts: { build: '@php vendor/bin/php-type --build' },
+        require: { php: '>=8.1' }, 'require-dev': { 'websyspro/phptypes': '^1.2' }, scripts: { build: '@php vendor/bin/php-type --build' },
         autoload: { 'psr-4': { 'Teste\\MinhaLoja\\': 'src/' } },
     });
-    assert.match(doDisco('minha-loja', 'src/Tarefa.tphp'), /^namespace Teste\\MinhaLoja;$/m);
+    assert.match(doDisco('minha-loja', 'src/Tarefa.php'), /^namespace Teste\\MinhaLoja;$/m);
     const git = (...a) => execFileSync('git', a, { cwd: path.join(onde, 'minha-loja'), encoding: 'utf8' }).trim();
     assert.deepStrictEqual([git('remote', '-v').split('\n')[0], git('symbolic-ref', '--short', 'HEAD')],
         ['origin\thttps://github.com/teste/minha-loja.git (fetch)', 'main']);
@@ -146,20 +152,21 @@ async function testar(tela) {
     await js("rodarScript(projeto.pasta + '\\\\composer.json', 'build')");
     await espera('composer build', "/Script build terminou\\./.test($('saida').textContent) && [...document.querySelectorAll('.item')].some(i => i.dataset.caminho.endsWith('\\\\dist'))", 20);
     assert.match(doDisco('minha-loja', 'dist/src/Tarefa.php'), /namespace Teste\\MinhaLoja;/);
+    assert.match(doDisco('minha-loja', 'dist/src/Tarefa.php'), /public string \$titulo/, 'a dist foi sem compilar');
 
     // Configurações
     const semMudar = composer('minha-loja');
     await js('tentar(abrirConfiguracoes)');
     await espera('configurações', "ficha?.novo === false && fichaNaFrente() && $('ficha-enviar').disabled");
     assert.deepStrictEqual(await js("[campoDe('nome').value, campoDe('autor').value, campoDe('namespace').readOnly, $('ficha-tipo').textContent, $('ficha-onde').offsetWidth]"),
-        ['teste/minha-loja', 'Ana Lima <ana@example.com>', true, 'PHP Types, com arquivos .tphp', 0]);
+        ['teste/minha-loja', 'Ana Lima <ana@example.com>', true, 'PHP Types, com tipos conferidos', 0]);
     await foto('37-configuracoes');
     await preencher({ descricao: 'Mudou', porta: PORTA + 1 });
     await espera('aba com mudanças', "document.querySelector('.aba.ativa.suja')?.textContent === 'Configurações do projeto'");
     await enviar();
     await avisa('salvar', '/Salvo\\. O servidor muda/');
     assert.deepStrictEqual(composer('minha-loja'), { ...semMudar, description: 'Mudou' });
-    assert.deepStrictEqual(JSON.parse(doDisco('minha-loja', 'tphp.json')), { servidor: { porta: PORTA + 1, tipo: 'ui', pasta: 'public' } });
+    assert.deepStrictEqual(JSON.parse(doDisco('minha-loja', 'phptypes.json')), { tipos: true, servidor: { porta: PORTA + 1, tipo: 'ui', pasta: 'public' } });
     await preencher({ nome: 'teste/loja-nova' });
     await enviar();
     await avisa('trocar o nome', '/^Salvo\\.$/', 30);
@@ -170,7 +177,7 @@ async function testar(tela) {
     assert.ok(!/lock file is not up to date/i.test(await js("$('saida').textContent")));
     fs.writeFileSync(path.join(onde, 'minha-loja', 'composer.json'), JSON.stringify({ ...composer('minha-loja'), description: 'De fora' }, null, 4));
     await espera('acompanha o que muda no arquivo', "campoDe('descricao').value === 'De fora' && $('ficha-enviar').disabled");
-    await js("abrirArquivo(projeto.pasta + '\\\\public\\\\index.tphp')");
+    await js("abrirArquivo(projeto.pasta + '\\\\public\\\\index.php')");
     await espera('volta para o arquivo', "!fichaNaFrente() && ficha && /index/.test(document.querySelector('.aba.ativa').textContent)");
     await js('trocarAba(1)');
     await espera('Ctrl+Tab chega na aba', 'fichaNaFrente()');
@@ -191,13 +198,14 @@ async function testar(tela) {
     assert.deepStrictEqual(composer('site').authors, [{ name: 'Ana Lima', email: 'ana@example.com' }], 'esqueceu o autor');
     assert.match((await rodar()).texto, /Tarefas: 1 por fazer/);
     assert.ok(!fs.existsSync(path.join(onde, 'site', '.phptypes')));
+    assert.strictEqual(JSON.parse(doDisco('site', 'phptypes.json')).tipos, false);
     assert.strictEqual((await menu('Executar'))['Gerar dist'], true);
 
     // Uma API: nada de navegador, tudo na Saída.
     await abrir({ tipo: 'types', nome: 'teste/api', alvo: 'api' });
     await enviar();
-    await espera('API criada e aberta', "ficha === null && projeto?.nome === 'api' && /index\\.tphp$/.test(ativo)", 40);
-    assert.deepStrictEqual(JSON.parse(doDisco('api', 'tphp.json')), { servidor: { porta: PORTA, tipo: 'api', pasta: 'public' } });
+    await espera('API criada e aberta', "ficha === null && projeto?.nome === 'api' && /index\\.php$/.test(ativo)", 40);
+    assert.deepStrictEqual(JSON.parse(doDisco('api', 'phptypes.json')), { tipos: true, servidor: { porta: PORTA, tipo: 'api', pasta: 'public' } });
     await js('recolherPainel(true)');
     await js('rodar()');
     await espera('F5 na API', `projeto.servidor !== null && !$('painel').classList.contains('recolhido') && $('saida').textContent.includes('A API está em http://localhost:${PORTA}')`, 15);
@@ -213,16 +221,16 @@ async function testar(tela) {
     await espera('hot reload na Saída', "/A API já usa as mudanças/.test($('saida').textContent)");
     assert.match((await pagina('/')).texto, /A API mudou/);
     await mudar("'Criar a API'", '12');
-    await espera('erro na Saída', "/a API continua com a versão anterior/.test($('saida').textContent) && /index\\.tphp:\\d+:/.test($('saida').textContent)");
+    await espera('erro na Saída', "/a API continua com a versão anterior/.test($('saida').textContent) && /index\\.php:\\d+:/.test($('saida').textContent)");
     assert.match((await pagina('/')).texto, /A API mudou/);
     await js('ponte.parar()');
     await espera('para a API', 'projeto.servidor === null');
 
     // As bibliotecas
-    for (const [tipo, extensao] of [['types', 'tphp'], ['php', 'php']]) {
+    for (const tipo of ['types', 'php']) {
         await abrir({ tipo, tipoComposer: 'library', nome: `teste/lib-${tipo}` });
         await enviar();
-        await espera(`library ${tipo}`, `ficha === null && projeto?.nome === 'lib-${tipo}' && /Saudacao\\.${extensao}$/.test(ativo)`, 40);
+        await espera(`library ${tipo}`, `ficha === null && projeto?.nome === 'lib-${tipo}' && /Saudacao\\.php$/.test(ativo)`, 40);
         assert.strictEqual(composer(`lib-${tipo}`).license, 'MIT');
     }
     await js("abrirPasta(" + JSON.stringify(path.join(onde, 'lib-types')) + ")");

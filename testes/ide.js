@@ -352,11 +352,11 @@ async function testar() {
     await js("$('recados').replaceChildren(); editor.setPosition({ lineNumber: 1, column: 1 }); 0");
     let ponto = await naTela(3, 10);
     botaoDireito(ponto.x, ponto.y);
-    await espera('botão direito no código', `!$('menu').hidden && /^Recortar.*Renomear classe.*Gerar o .php deste arquivo.*Mostrar no Explorador$/.test(${noMenu})`);
+    await espera('botão direito no código', `!$('menu').hidden && /^Recortar.*Renomear classe.*Gerar o PHP deste arquivo.*Mostrar no Explorador$/.test(${noMenu})`);
     assert.strictEqual(await js('editor.getPosition().lineNumber'), 3);
     assert.ok(await js("document.querySelector('#menu button').disabled && innerHeight >= $('menu').getBoundingClientRect().bottom"), 'Recortar sem seleção, ou menu fora da tela');
     await foto('28-menu-no-codigo');
-    await item('Ver o .php gerado');
+    await item('Ver o PHP gerado');
     await espera('gera e abre o .php', "/\\.phptypes.src.ProdutoEntity\\.php$/.test(ativo) && /class ProdutoEntity/.test(editor.getValue()) && editor.getOption(monaco.editor.EditorOption.readOnly)");
     botaoDireito(ponto.x, ponto.y);
     await espera('em um .php, sem as ações do tphp', `!$('menu').hidden && /Mostrar no Explorador/.test(${noMenu}) && !/Gerar|classe|Renomear|Excluir/.test(${noMenu})`);
@@ -371,15 +371,15 @@ async function testar() {
     const antesDoErro = fs.readFileSync(path.join(pasta, '.phptypes', 'src', 'ProdutoEntity.php'), 'utf8');
     botaoDireito(ponto.x, ponto.y);
     await espera('menu com erro no arquivo', "!$('menu').hidden");
-    await item('Gerar o .php deste arquivo');
-    await espera('com erro, não gera', "/tem erro, e o .php não foi gerado/.test($('recados').textContent) && $('total').textContent !== '0'");
+    await item('Gerar o PHP deste arquivo');
+    await espera('com erro, não gera', "/tem erro, e o PHP não foi gerado/.test($('recados').textContent) && $('total').textContent !== '0'");
     assert.strictEqual(fs.readFileSync(path.join(pasta, '.phptypes', 'src', 'ProdutoEntity.php'), 'utf8'), antesDoErro);
     await js("$('recados').replaceChildren(); editor.setValue('<?php\\n\\nclass ProdutoEntity {}\\n')");
     const aba = await js("(r => ({ x: Math.round(r.x + 40), y: Math.round(r.y + 15) }))(document.querySelector('.aba.ativa').getBoundingClientRect())");
     botaoDireito(aba.x, aba.y);
-    await espera('botão direito na aba', `!$('menu').hidden && /^Salvar.Fechar.Fechar os outros.*Gerar o .php/.test(${noMenu})`);
+    await espera('botão direito na aba', `!$('menu').hidden && /^Salvar.Fechar.Fechar os outros.*Gerar o PHP/.test(${noMenu})`);
     await foto('29-menu-da-aba');
-    await item('Gerar o .php deste arquivo');
+    await item('Gerar o PHP deste arquivo');
     await espera('gera só este', "/ProdutoEntity.php gerado/.test($('recados').textContent) && $('total').textContent === '0' && !document.querySelector('.aba.suja')");
     assert.match(await js("ponte.compilarArquivo(projeto.pasta + '\\\\..\\\\x.tphp').catch(e => e.message)"), /fora do projeto/);
 

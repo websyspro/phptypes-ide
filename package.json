@@ -19,11 +19,12 @@
     "test:dicas": "electron testes/dicas.js",
     "test:site": "electron testes/site.js",
     "test:navegador": "electron testes/navegador.js",
-    "test:web": "electron testes/web.js"
+    "test:web": "electron testes/web.js",
+    "test:tipos": "electron testes/tipos.js"
   },
   "dependencies": {
     "monaco-editor": "^0.52.2",
-    "tphp": "github:websyspro/phptypes#v1.1.1"
+    "tphp": "github:websyspro/phptypes#v1.2.0"
   },
   "devDependencies": {
     "electron": "^45.8.2"

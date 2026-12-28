@@ -22,7 +22,7 @@ Dê dois cliques em `PHPTypes.cmd`. Para conhecer, abra a pasta `exemplo` e aper
 
 | Tecla | O que faz |
 |---|---|
-| F5 | Salva, compila os `.tphp`, sobe o `php -S` e mostra a página no painel ao lado |
+| F5 | Salva, compila, sobe o `php -S` e mostra a página no painel ao lado |
 | Shift+F5 | Para o servidor |
 | Shift+Alt+F | Formata HTML, CSS, JavaScript e JSON |
 | Ctrl+S / Ctrl+W | Salva / fecha o arquivo |
@@ -30,33 +30,33 @@ Dê dois cliques em `PHPTypes.cmd`. Para conhecer, abra a pasta `exemplo` e aper
 | Ctrl+Shift+N | Novo projeto |
 | Ctrl+Tab | Troca de aba |
 | F2 / Delete | Na lista: renomeia / manda para a Lixeira. O botão direito mostra o resto |
-| Botão direito | Na lista, na aba e dentro do arquivo: ações só dele, como **Ver o .php gerado** |
+| Botão direito | Na lista, na aba e dentro do arquivo: ações só dele, como **Ver o PHP gerado** |
 | Mouse em cima de um nome | Mostra a assinatura da classe, do método ou da função |
 | Ctrl + clique, ou F12 | Em cima de uma classe, um método, uma propriedade ou uma função: abre onde ela é declarada |
 | Clique em **3 referências** | Acima de classes, interfaces, enums, casos, métodos, propriedades, constantes e funções: lista onde o projeto usa. **Possíveis** são chamadas em que não dá para saber a classe |
-| Ctrl+P | Pesquisa arquivos; `Cliente.tphp:20` abre na linha 20 |
+| Ctrl+P | Pesquisa arquivos; `Cliente.php:20` abre na linha 20 |
 | Ctrl+B | Mostra ou esconde os arquivos |
 | Ctrl+= / Ctrl+- / Ctrl+0 | Aumenta, diminui ou volta a letra ao normal |
 | Alt | Abre os menus |
 | Minimapa | A miniatura do arquivo, à direita: um clique leva àquela parte. Liga e desliga em **Exibir** |
 | Ctrl+J | Mostra ou esconde o painel de baixo |
 
-Em um projeto com `.tphp`, o F5 roda uma cópia dele, na pasta `.phptypes`, com os `.php` gerados, o CSS, as imagens e o `vendor`. Assim os
+Em um projeto PHP Types, os tipos ficam nos próprios `.php` e no PHP dos `.html`. O F5 roda uma cópia dele, na pasta `.phptypes`, com o PHP comum gerado, o CSS, as imagens e o `vendor`. Assim os
 gerados não se misturam ao seu código. A pasta não aparece na lista nem vai para o Git. O que o site grava com `__DIR__`, como uploads, fica
-nessa cópia, e a IDE não apaga. Os scripts do Composer também rodam nela. Sem nenhum `.tphp`, o projeto roda direto da pasta dele.
+nessa cópia, e a IDE não apaga. Os scripts do Composer também rodam nela. Um projeto PHP Padrão roda direto da pasta dele.
 
-Com o servidor ligado, salvar compila só o `.tphp` que mudou e o navegador se atualiza sozinho (hot reload). Se só o CSS mudou,
+Com o servidor ligado, salvar compila só o arquivo que mudou e o navegador se atualiza sozinho (hot reload). Se só o CSS mudou,
 a página nem recarrega; se há erro, ele aparece sobre a página. Para isso a IDE fica entre o navegador e o `php -S` e põe um script nas páginas
 na hora de mostrar: o projeto não muda. A única diferença para o PHP é `$_SERVER['SERVER_PORT']`, que traz a porta interna; `HTTP_HOST` traz
 a certa. Desliga em **Executar > Desligar hot reload**.
 
 No `composer.json`, o botão direito tem **Scripts**, com um submenu dos scripts dele (também no menu Executar). A IDE
-salva, compila os `.tphp` e roda `composer run-script` com o PHP do projeto. O que está rodando fica no rodapé, com o botão de parar.
+salva, compila o projeto e roda `composer run-script` com o PHP do projeto. O que está rodando fica no rodapé, com o botão de parar.
 Ao lado, **Composer** traz os comandos principais: install, update, require, dump-autoload, show, outdated, audit e validate.
 
-O `.php` gerado por um `.tphp` não aparece na lista nem na pesquisa. Para ver, use **Exibir > Mostrar .php gerados**.
+Os arquivos `.tphp`, dos projetos de antes, continuam funcionando. O `.php` gerado por um deles não aparece na lista nem na pesquisa. Para ver, use **Exibir > Mostrar .php gerados**.
 
-Renomear ou excluir um `.tphp` pela IDE leva junto o `.php` dele. Se o arquivo tem o nome da classe, renomear
+Se um arquivo tem o nome da classe, renomear pela IDE
 também troca a classe em todo o projeto: no `use`, nos tipos e no PHPDoc. O F2 em cima de uma classe, no código, faz
 o mesmo. Nomes dentro de textos, como `'App\\Produto'`, não mudam.
 
@@ -64,26 +64,29 @@ o mesmo. Nomes dentro de textos, como `'App\\Produto'`, não mudam.
 
 O F5 mostra o site à direita do editor, com voltar, avançar, recarregar, o endereço, fechar e abrir no navegador. Fechar o painel para o
 servidor. Ele tem 1024 px quando ainda sobra espaço para o editor, e 40% da janela nas outras; a borda pode ser arrastada, e dois cliques
-nela voltam ao tamanho de costume. Com a página em foco, F12 abre as ferramentas do desenvolvedor. O painel guarda os seus próprios cookies,
+nela voltam ao tamanho de costume. O botão de celular, no canto, mostra a
+página em um aparelho, com o tamanho, o toque e a identificação dele: dá para escolher o modelo, a largura e a altura, o zoom e girar. Com a página em foco, F12 abre as ferramentas do desenvolvedor. O painel guarda os seus próprios cookies,
 separados do navegador.
 
 ### HTML, CSS e JavaScript
 
-Nos `.html`, `.css` e `.js`, e também dentro dos `.php` e `.tphp`: sugestões, explicação ao passar o mouse, parâmetros, cores, erros em
+Nos `.html`, `.css` e `.js`, e também dentro dos `.php`: sugestões, explicação ao passar o mouse, parâmetros, cores, erros em
 Problemas, F2 e Ctrl + clique. Em `class=""` aparecem as classes dos `.css` do projeto, em `href=""` e `src=""` os arquivos, e as funções dos
 `.js` valem em todas as páginas. As tags se fecham sozinhas. O F2 de uma função usada em vários arquivos muda os `.js` e as páginas abertas:
 uma página fechada não é alterada.
 
-Um `.html` com `<?php` ou `<?=` dentro é tratado como um `.php`: tem as cores, as sugestões e os erros do PHP, e o F5 o executa. Ele aceita
-PHP comum, sem os tipos do tphp. Na hospedagem isso depende dela: a maioria só executa os `.php`.
+Um `.html` com `<?php` ou `<?=` dentro é tratado como um `.php`: tem as cores, as sugestões e os erros do PHP, e o F5 o executa. Em um
+projeto PHP Types, ele também pode ter tipos. Na hospedagem isso depende dela: a maioria só executa os `.php`.
 
 ## Configurar o projeto
 
-`tphp.json`, na pasta do projeto (opcional):
+`phptypes.json`, na pasta do projeto. **Novo projeto** já o cria:
 
 ```json
-{ "servidor": { "porta": 8000, "pasta": "public", "tipo": "ui" } }
+{ "tipos": true, "servidor": { "porta": 8000, "pasta": "public", "tipo": "ui" } }
 ```
+
+Com `"tipos": true`, é um projeto PHP Types; sem isso, é PHP Padrão e nada é compilado. O nome antigo, `tphp.json`, ainda vale para o servidor.
 
 Com `"tipo": "api"`, o F5 não abre o painel. Os acessos, os erros e os avisos do hot reload aparecem só na Saída.
 
@@ -93,15 +96,15 @@ Sem ele, usa a porta 8000 e a pasta `public`, se existir.
 
 **Novo projeto** abre uma aba, com dois tipos:
 
-- **PHP Types**: arquivos `.tphp`, com o `websyspro/phptypes` instalado e o atalho `composer build`, que monta a `dist`.
-- **PHP Padrão**: arquivos `.php`, com hot reload.
+- **PHP Types**: `.php` com tipos conferidos, com o `websyspro/phptypes` instalado e o atalho `composer build`, que monta a `dist`.
+- **PHP Padrão**: PHP comum, com hot reload.
 
 Cada um pode ser um **Project** (site ou sistema, com a pasta `public`) ou uma **Library** (pacote, só com `src`). A aba também pede o nome,
 a descrição, o namespace, o autor e a licença do `composer.json`, se é UI ou API, a versão do PHP e a porta, e o endereço de um
 repositório, opcional: com ele, a IDE faz o `git init` e o `git remote add origin`, sem enviar nada. A pasta leva o
 nome que vem depois da barra: `websyspro/minha-loja` fica em `minha-loja`. Se algo falhar ou for cancelado, ela é apagada.
 
-**Arquivo > Configurações do projeto** abre a mesma aba para mudar depois. Só o que você mudar é escrito no `composer.json` e no `tphp.json`.
+**Arquivo > Configurações do projeto** abre a mesma aba para mudar depois. Só o que você mudar é escrito no `composer.json` e no `phptypes.json`.
 O namespace não muda por ali, porque está em todas as classes.
 
 ## Vários projetos na mesma janela
@@ -148,7 +151,7 @@ As consultas rodam sem plugins nem scripts. Instalar, atualizar e remover execut
 ## Gerar a dist
 
 **Executar > Gerar dist** roda o `php-type --build`, que compila tudo e monta a pasta `dist`, pronta para enviar: os `.php`, os `composer.*`, o CSS e as imagens. Ficam de
-fora os `.tphp`, o `tphp.json`, os arquivos com senhas, como `.env`, e os de ferramentas, como `.github`. Com erro de tipo, nada muda.
+fora o `phptypes.json`, os arquivos com senhas, como `.env`, e os de ferramentas, como `.github`. Com erro de tipo, nada muda.
 
 O `vendor` também fica de fora. Em um site, rode `composer install --no-dev` no servidor; em um pacote, quem instala baixa as dependências.
 
@@ -200,6 +203,7 @@ não saem da máquina: no zip ficam de fora e, no Git, a publicação para e avi
 - `npm run test:novo` cria projetos dos dois tipos e muda as configurações; precisa de internet
 - `npm run test:site` confere a aba Publicar projeto, as chaves e os passos do GitHub Actions, sem uma hospedagem
 - `npm run test:navegador` confere o painel da página: endereço, voltar, tamanho e fechar
+- `npm run test:tipos` confere os tipos em `.php` e `.html`, com o `phptypes.json`
 - `npm run test:web` confere HTML, CSS e JavaScript, nos arquivos deles e dentro do PHP
 - `npm run test:dicas` confere a assinatura, as referências, o Ctrl + clique e o minimapa
 

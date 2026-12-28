@@ -2,6 +2,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { comTipos } = require('./configuracao');
 
 const PASTA = '.phptypes';
 const DIST = 'dist';
@@ -10,6 +11,8 @@ const REGISTRO = '.registro.json';
 const FORA = new Set([PASTA, '.git', '.svn', '.idea', '.vscode', 'node_modules']);
 const GERADO = 'tphp';
 const TPHP = /\.tphp$/i;
+/** Num projeto PHP Types, estes também são compilados, e continuam com o mesmo nome. */
+const COM_TIPOS = /\.(php|html?)$/i;
 
 let fila = Promise.resolve(); // uma cópia por vez
 
@@ -19,10 +22,25 @@ const espelhoDe = (pasta) => path.join(pasta, PASTA);
 /** Esta pasta foi feita pela IDE ou pelo tphp? Uma dist pode ser de outra ferramenta. */
 const ehSaida = (pasta) => fs.existsSync(path.join(pasta, REGISTRO));
 
-/** O .php que este .tphp gera na cópia. */
+/** O que a compilação deste arquivo gera na cópia. */
 const geradoDe = (pasta, caminho) => path.join(espelhoDe(pasta), path.relative(pasta, caminho).replace(TPHP, '.php'));
 
-/** Sem nenhum .tphp, o projeto roda direto da pasta dele. */
+/** Um .php que saiu do .tphp ao lado. */
+const ehGerado = (caminho) => /\.php$/i.test(caminho) && fs.existsSync(caminho.replace(/php$/i, 'tphp'));
+
+/** Este arquivo do projeto é compilado? Os de vendor já vêm prontos. */
+function ehCompilado(pasta, caminho) {
+    const partes = path.relative(pasta, caminho).split(path.sep);
+    if (oculto(caminho.slice(pasta.length)) || partes.slice(0, -1).some((p) => p === 'vendor' || p === 'node_modules')
+        || (partes[0] === DIST && ehSaida(path.join(pasta, DIST)))) {
+        return false;
+    }
+    return TPHP.test(caminho) || (COM_TIPOS.test(caminho) && comTipos(pasta) && !ehGerado(caminho));
+}
+
+/** Um projeto PHP Padrão roda direto da pasta dele; os outros, da cópia. */
+const temCompilados = async (pasta) => comTipos(pasta) || temTphp(pasta);
+
 async function temTphp(pasta) {
     const itens = await fs.promises.readdir(pasta, { withFileTypes: true }).catch(() => []);
     if (itens.some((i) => i.isFile() && TPHP.test(i.name))) {
@@ -39,7 +57,7 @@ async function temTphp(pasta) {
 /**
  * Leva para a cópia o que mudou no projeto e tira o que saiu dele.
  * @param {{ comVendor?: boolean }} opcoes comVendor: false deixa o vendor da cópia como está
- * @returns {Promise<string[]>} os .tphp que ainda não têm o .php
+ * @returns {Promise<string[]>} os que ainda não foram compilados
  */
 function sincronizar(pasta, { comVendor = true } = {}) {
     const resultado = fila.then(() => copiar(pasta, comVendor));
@@ -50,11 +68,11 @@ function sincronizar(pasta, { comVendor = true } = {}) {
 async function copiar(pasta, comVendor) {
     const espelho = espelhoDe(pasta);
     const antes = lerRegistro(espelho);
-    const { pastas, arquivos, tphps } = await percorrer(pasta, comVendor);
+    const { pastas, arquivos, compilados } = await percorrer(pasta, comVendor);
     if (!comVendor) {
         Object.entries(antes).filter(([nome]) => emVendor(nome)).forEach(([nome, marca]) => arquivos.set(nome, marca));
     }
-    const agora = new Map([...arquivos, ...tphps.map((nome) => [nome.replace(TPHP, '.php'), GERADO])]);
+    const agora = new Map([...arquivos, ...compilados.map((nome) => [nome.replace(TPHP, '.php'), GERADO])]);
 
     await fs.promises.mkdir(espelho, { recursive: true });
     fs.writeFileSync(path.join(espelho, '.gitignore'), '*\n'); // o Git não vê esta pasta
@@ -68,13 +86,15 @@ async function copiar(pasta, comVendor) {
     await Promise.all([...arquivos].filter(([nome, marca]) => antes[nome] !== marca)
         .map(([nome]) => fs.promises.copyFile(path.join(pasta, nome), path.join(espelho, nome))));
     fs.writeFileSync(path.join(espelho, REGISTRO), JSON.stringify(Object.fromEntries(agora)));
-    return tphps.filter((nome) => !fs.existsSync(path.join(espelho, nome.replace(TPHP, '.php')))).map((nome) => path.join(pasta, nome));
+    return compilados.filter((nome) => !fs.existsSync(path.join(espelho, nome.replace(TPHP, '.php')))).map((nome) => path.join(pasta, nome));
 }
 
-/** @returns {Promise<{ pastas: string[], arquivos: Map<string, string>, tphps: string[] }>} arquivos: nome => marca, que muda com o arquivo */
+/** @returns {Promise<{ pastas: string[], arquivos: Map<string, string>, compilados: string[] }>} arquivos: nome => marca, que muda com o arquivo */
 async function percorrer(pasta, comVendor) {
-    const achados = { pastas: [], arquivos: new Map(), tphps: [] };
-    const ler = async (dentro) => {
+    const achados = { pastas: [], arquivos: new Map(), compilados: [] };
+    const tipos = comTipos(pasta);
+    // O php-type não entra nos atalhos: o que está lá vai como está.
+    const ler = async (dentro, atalho = false) => {
         const itens = await fs.promises.readdir(path.join(pasta, dentro), { withFileTypes: true });
         const nomes = new Set(itens.map((i) => i.name.toLowerCase()));
         await Promise.all(itens.map(async (i) => {
@@ -86,13 +106,14 @@ async function percorrer(pasta, comVendor) {
             if (dados?.isDirectory()) {
                 if (!FORA.has(i.name) && (comVendor || i.name !== 'vendor') && !(i.isSymbolicLink() && await daVolta(pasta, nome))) {
                     achados.pastas.push(nome);
-                    await ler(nome);
+                    await ler(nome, atalho || i.isSymbolicLink());
                 }
             } else if (dados?.isFile() && nome !== '.gitignore') {
                 const doVendor = emVendor(nome); // lá os .php já vêm prontos
-                if (!doVendor && TPHP.test(nome)) {
-                    achados.tphps.push(nome);
-                } else if (doVendor || !(/\.php$/i.test(nome) && nomes.has(i.name.toLowerCase().replace(/php$/, 'tphp')))) {
+                const gerado = !doVendor && /\.php$/i.test(nome) && nomes.has(i.name.toLowerCase().replace(/php$/, 'tphp'));
+                if (!doVendor && !gerado && !atalho && !oculto(nome) && (TPHP.test(nome) || (tipos && COM_TIPOS.test(nome)))) {
+                    achados.compilados.push(nome);
+                } else if (!gerado) {
                     achados.arquivos.set(nome, `${dados.mtimeMs} ${dados.size}`);
                 }
             }
@@ -102,6 +123,9 @@ async function percorrer(pasta, comVendor) {
     achados.pastas.sort();
     return achados;
 }
+
+/** O php-type não olha o que começa com ponto, que é de ferramentas. */
+const oculto = (nome) => nome.split(path.sep).some((p) => p.startsWith('.'));
 
 const emVendor = (nome) => nome.split(path.sep).slice(0, -1).includes('vendor');
 
@@ -145,4 +169,4 @@ function comOriginais(texto, pasta) {
     }).join('');
 }
 
-module.exports = { PASTA, DIST, ehSaida, lerRegistro, espelhoDe, geradoDe, temTphp, sincronizar, comOriginais };
+module.exports = { PASTA, DIST, ehSaida, lerRegistro, espelhoDe, geradoDe, ehGerado, ehCompilado, temTphp, temCompilados, sincronizar, comOriginais };

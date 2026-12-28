@@ -2,8 +2,6 @@
 
 declare(strict_types=1);
 
-echo phpinfo();
-/*
 require __DIR__ . '/src/Livro.php';
 
 $livros: Livro[] = [
@@ -26,4 +24,4 @@ $baratos = array_filter($livros, $l => $l->preco < 50);
     <li><?= htmlspecialchars($livro->titulo) ?>: R$ <?= number_format($livro->preco, 2, ',', '.') ?></li>
 <?php endforeach ?>
 </ul>
-</html> */
+</html>

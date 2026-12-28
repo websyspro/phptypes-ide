@@ -12,7 +12,7 @@ const base = pastaDeTeste('phptypes-navegador-');
 const PORTA = 18490;
 const loja = path.join(base, 'loja á');
 const outra = path.join(base, 'outra');
-const pagina = (titulo) => `<!doctype html><title>${titulo}</title><h1>${titulo}</h1><a id="ir" href="/contato.php">Contato</a> <a id="fora" href="https://example.com/x" target="_blank">Fora</a>\n`;
+const pagina = (titulo) => `<!doctype html><meta name="viewport" content="width=device-width"><title>${titulo}</title><h1>${titulo}</h1><a id="ir" href="/contato.php">Contato</a> <a id="fora" href="https://example.com/x" target="_blank">Fora</a>\n`;
 for (const [pasta, porta] of [[loja, PORTA], [outra, PORTA + 1]]) {
     fs.mkdirSync(pasta);
     fs.writeFileSync(path.join(pasta, 'index.php'), pagina(path.basename(pasta)));
@@ -35,7 +35,7 @@ async function testar(tela) {
             }
             await pausa(80);
         }
-        throw new Error(`não aconteceu: ${nome}\n${await js("$('nav-endereco').value + ' ' + $('nav-falha').textContent + document.body.innerText")}`);
+        throw new Error(`não aconteceu: ${nome}\n${await noSite('JSON.stringify([window.clicou, innerWidth, innerHeight, navigator.userAgent])').catch(() => '')}\n${await js("$('nav-endereco').value + ' ' + $('nav-falha').textContent + document.body.innerText")}`);
     };
     const site = () => webContents.getAllWebContents().find((w) => w.getType() === 'webview');
     const noSite = (codigo) => site().executeJavaScript(codigo, true); // true: como um clique da pessoa
@@ -100,6 +100,40 @@ async function testar(tela) {
     await js("$('divisor-navegador').ondblclick()");
     assert.ok(await js("Math.abs($('navegador').offsetWidth - innerWidth * .4) <= 1"));
 
+    // Como celular
+    const noAparelho = (codigo) => async () => (await noSite(`document.readyState === 'complete' && ${codigo}`));
+    const escolher = (id, valor) => js(`$('${id}').value = '${valor}'; $('${id}').dispatchEvent(new Event('change'))`);
+    const larguraDoPainel = await js("$('navegador').offsetWidth");
+    await js("$('nav-celular').click()");
+    await espera('a página se vê em um iPhone', noAparelho("innerWidth === 393 && innerHeight === 852 && navigator.maxTouchPoints === 5 && matchMedia('(pointer: coarse)').matches && /iPhone/.test(navigator.userAgent)"));
+    assert.strictEqual(await js("$('navegador').offsetWidth"), larguraDoPainel, 'o painel mudou de largura');
+    assert.ok(await js("(() => { const t = $('nav-tela').getBoundingClientRect(), p = $('nav-pagina').getBoundingClientRect(); return t.bottom <= p.bottom && Math.abs((t.left + t.right) - (p.left + p.right)) <= 2 && Math.abs(t.width / t.height - 393 / 852) < .01; })()"), 'não coube ou não ficou no meio');
+    await foto('62-celular');
+    // Um clique da pessoa cai no lugar certo, mesmo com a página menor
+    const alvo = await noSite("document.addEventListener('click', (e) => { window.clicou = [e.clientX, e.clientY]; }); document.body.style.height = '800px'; 0")
+        || await js("(() => { const r = $('nav-tela').getBoundingClientRect(); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) }; })()");
+    for (const type of ['mousePressed', 'mouseReleased']) { // o sendInputEvent não passa da IDE para a página
+        await tela.debugger.sendCommand('Input.dispatchMouseEvent', { type, ...alvo, button: 'left', clickCount: 1 });
+    }
+    await espera('o clique cai no lugar certo', noAparelho('window.clicou && Math.abs(clicou[0] - 196) < 4 && Math.abs(clicou[1] - 426) < 4'));
+    await js("$('nav-girar').click()");
+    await espera('girar', noAparelho('innerWidth === 852 && innerHeight === 393'));
+    await foto('63-celular-deitado');
+    await escolher('nav-modelo', 'Pixel 8');
+    await espera('outro aparelho', noAparelho("innerWidth === 412 && /Android/.test(navigator.userAgent) && navigator.userAgentData?.mobile !== false"));
+    await escolher('nav-zoom', '100%');
+    assert.strictEqual(await js("$('nav-tela').offsetWidth"), 412);
+    await escolher('nav-largura', 500);
+    await espera('medida à mão', noAparelho('innerWidth === 500'));
+    assert.strictEqual(await js("$('nav-modelo').value"), 'Responsivo');
+    await escolher('nav-largura', 5);
+    await espera('tem um mínimo', noAparelho('innerWidth === 200'));
+    await escolher('nav-zoom', 'Ajustar');
+    await js("$('nav-celular').click()");
+    await espera('volta ao computador', noAparelho("innerWidth > 400 && navigator.maxTouchPoints === 0 && /Windows/.test(navigator.userAgent)"));
+    assert.ok(await js("$('nav-aparelho').hidden && $('nav-tela').offsetWidth === $('nav-pagina').offsetWidth"));
+    await foto('64-computador');
+
     // As teclas da IDE funcionam com a página em foco
     await noSite('window.marca = 1');
     site().focus();
@@ -114,8 +148,8 @@ async function testar(tela) {
     assert.strictEqual(await js("document.querySelectorAll('webview').length"), 1);
     await js("$('nav-fechar').click()");
     await espera('fechar para só o servidor dele', "navegador === null && $('navegador').hidden && [...projetos.values()].map((p) => p.servidor !== null).join() === 'true,false'");
-    await js("ponte.mostrarPagina([...projetos.keys()][0])");
-    await espera('o primeiro volta para o painel', titulo('Mudou'));
+    await js("$('nav-celular').click(); ponte.mostrarPagina([...projetos.keys()][0])");
+    await espera('o primeiro volta para o painel, já como celular', async () => await titulo('Mudou')() && await noSite("innerWidth === 200 && /Android/.test(navigator.userAgent)"));
     await js('ponte.parar([...projetos.keys()][0])');
     await espera('parar o servidor fecha o painel', "navegador === null && $('navegador').hidden && document.querySelectorAll('webview').length === 0");
 }

@@ -3,7 +3,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 const ACOES = [
-    'inicio', 'abrirPasta', 'adicionarPasta', 'tirarProjeto', 'usarProjeto', 'todosOsArquivos', 'procurarNoConteudo', 'editar', 'sobre', 'listar', 'ler', 'gravar', 'criar', 'excluir', 'renomear', 'trocasDaClasse', 'classeNoCursor', 'mostrarNoExplorador', 'completar', 'explicar', 'declaracao', 'contarUsos', 'referencias', 'compilarArquivo', 'gerarDist', 'rodarScript', 'pararScript', 'rodar', 'parar', 'recargaLigada', 'ligarRecarga', 'abrirNoNavegador', 'mostrarPagina',
+    'inicio', 'abrirPasta', 'adicionarPasta', 'tirarProjeto', 'usarProjeto', 'todosOsArquivos', 'procurarNoConteudo', 'editar', 'sobre', 'listar', 'ler', 'gravar', 'criar', 'excluir', 'renomear', 'trocasDaClasse', 'classeNoCursor', 'mostrarNoExplorador', 'completar', 'explicar', 'declaracao', 'contarUsos', 'referencias', 'ehCompilado', 'compilarArquivo', 'gerarDist', 'rodarScript', 'pararScript', 'rodar', 'parar', 'recargaLigada', 'ligarRecarga', 'abrirNoNavegador', 'mostrarPagina', 'emularAparelho',
     'phps', 'usarPhp', 'adicionarPhp', 'phpsParaBaixar', 'baixarPhp', 'cancelarPhp', 'opcoesDoNovo', 'escolherOnde', 'criarProjeto', 'temTipos', 'lerProjeto', 'gravarProjeto', 'pacotes', 'situacaoDoPacote', 'publicarPacote', 'lerSite', 'gerarChaves', 'salvarSite', 'publicarSite', 'copiarDoSite', 'novidadesDosPacotes',
     'procurarPacotes', 'instalarPacotes', 'adicionarPacote', 'atualizarPacote', 'removerPacote', 'cancelarPacotes', 'comandoDoComposer', 'baixarComposer', 'perguntarSalvar', 'fechar',
 ];
