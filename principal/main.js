@@ -16,9 +16,11 @@ const { gerarDist } = require('./dist');
 const { Sites } = require('./site');
 const { GitHub, repositorioDe } = require('./github');
 const { Git } = require('./git');
+const { Rotas } = require('./rotas');
+const { Docker, FERRAMENTAS, acharDockerDesktop } = require('./docker');
 const { ARQUIVO: ARQUIVO_DO_ACTIONS } = require('./actions');
 const { espelhoDe, geradoDe, ehCompilado } = require('./espelho');
-const { compilar, preparar, responde } = require('./execucao');
+const { compilar, lerConfiguracao, preparar, responde } = require('./execucao');
 const { protegerNavegador, emularAparelho } = require('./navegador');
 const { Versoes } = require('./versoes');
 
@@ -56,6 +58,7 @@ const avisar = (canal, dados) => {
 };
 const preferencias = new Preferencias(() => path.join(app.getPath('userData'), 'preferencias.json'));
 const sites = new Sites(() => path.join(app.getPath('userData'), 'sites.json'), safeStorage);
+const rotas = new Rotas(() => path.join(app.getPath('userData'), 'rotas.json'), safeStorage);
 /** Na pasta local do usuário: são arquivos grandes, que não devem ir para outras máquinas da rede. */
 const PASTA_LOCAL = process.env.PHPTYPES_DADOS ?? path.join(process.env.LOCALAPPDATA ?? app.getPath('userData'), 'PHPTypes');
 const PASTA_PHPS = path.join(PASTA_LOCAL, 'php');
@@ -67,6 +70,7 @@ const composer = new Composer(
     (texto) => avisar('saida', { pasta: donoDoComposer, texto }),
 );
 const publicador = new Publicador(composer, (...a) => net.fetch(...a), (texto) => avisar('saida', { pasta: donoDoComposer, texto }), (texto) => avisar('etapa', texto));
+const docker = new Docker((pasta, texto) => avisar('saida', { pasta, texto }));
 const git = new Git(publicador, (pasta, texto) => avisar('saida', { pasta, texto }));
 
 app.whenReady().then(() => {
@@ -79,6 +83,7 @@ app.on('before-quit', () => {
     projetos.forEach((p) => p.fecharAgora());
     versoes.cancelar();
     composer.cancelar();
+    docker.cancelar();
 });
 
 /** Entrega os arquivos da tela e do Monaco, e nada fora dessas duas pastas. */
@@ -238,6 +243,13 @@ async function mudarPacotes(mudar, p = doProjeto()) {
             await Promise.all([p.reiniciarTphp(), p.execucao.mudouVendor()]);
         }
     }
+}
+
+function ferramentaDoDocker(id) {
+    if (!Object.hasOwn(FERRAMENTAS, id)) {
+        throw new Error('Ferramenta desconhecida.');
+    }
+    return id;
 }
 
 /** Um commit ou envio por vez, e nunca no meio de uma publicação. */
@@ -657,6 +669,45 @@ const acoes = {
         }
     },
     copiarDoSite: (nome, qual) => copiar(sites.valorDe(doProjeto(qual).pasta, nome), ['SSH_PRIVATE_KEY', 'ENV_FILE'].includes(nome)),
+    lerRotas: (pasta) => rotas.ler(doProjeto(pasta).pasta),
+    guardarRotas: (pasta, lista) => rotas.guardar(doProjeto(pasta).pasta, lista),
+    enviarRota: (qual, rota) => {
+        const { pasta, execucao } = doProjeto(qual);
+        return rotas.enviar(pasta, rota, execucao.endereco ?? `http://localhost:${lerConfiguracao(pasta).porta}`);
+    },
+    cancelarRota: (pasta) => rotas.cancelar(doProjeto(pasta).pasta),
+    esquecerCookiesDasRotas: (pasta) => rotas.esquecerCookies(doProjeto(pasta).pasta),
+    estadoDoDocker: (pasta) => docker.estado(doProjeto(pasta).pasta),
+    adicionarAoDocker: (pasta, id) => docker.adicionar(doProjeto(pasta).pasta, ferramentaDoDocker(id)),
+    iniciarNoDocker: (pasta, ids) => docker.iniciar(doProjeto(pasta).pasta, ids.map(ferramentaDoDocker)),
+    pararNoDocker: (pasta, ids) => docker.parar(doProjeto(pasta).pasta, ids.map(ferramentaDoDocker)),
+    /** @returns {Promise<boolean>} false se a pessoa desistiu */
+    tirarDoDocker: async (pasta, id) => {
+        const { nome } = FERRAMENTAS[ferramentaDoDocker(id)];
+        const { response } = await dialog.showMessageBox(janela, {
+            type: 'question',
+            message: `Tirar o ${nome} deste projeto?`,
+            detail: 'Os dados ficam guardados no Docker, e a conexão continua no .env. Se você adicionar de novo, tudo volta.',
+            buttons: ['Tirar', 'Cancelar'],
+            defaultId: 0,
+            cancelId: 1,
+            noLink: true,
+        });
+        if (response !== 0) {
+            return false;
+        }
+        await docker.tirar(doProjeto(pasta).pasta, id);
+        return true;
+    },
+    copiarSenhaDoDocker: (pasta, id) => copiar(docker.senha(doProjeto(pasta).pasta, ferramentaDoDocker(id)), true),
+    abrirPaginaDoDocker: (pasta, id) => shell.openExternal(docker.endereco(doProjeto(pasta).pasta, ferramentaDoDocker(id))),
+    abrirDockerDesktop: async () => {
+        const programa = acharDockerDesktop();
+        const erro = programa ? await shell.openPath(programa) : 'não achei';
+        if (erro) {
+            throw new Error('Não consegui abrir o Docker Desktop. Abra pelo menu Iniciar.');
+        }
+    },
     estadoDoGit: (pasta) => git.estado(doProjeto(pasta).pasta),
     compararNoGit: (pasta, nome) => {
         const { arquivos } = doProjeto(pasta);

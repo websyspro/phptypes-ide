@@ -120,7 +120,7 @@ ${recuar(publica ? htaccessDaPublica(publica) : HTACCESS_DA_RAIZ, 10)}
         run: |
           rsync -az --delete -e ssh \\
             --exclude='.git/' --exclude='.github/' --exclude='.gitignore' --exclude='.registro.json' \\
-            --exclude='Dockerfile' --exclude='docker-compose.yml' \\
+            --exclude='Dockerfile' --exclude='docker-compose.yml' --exclude='compose.yaml' \\
             --exclude='composer.phar' --exclude='node_modules/' \\
             --filter='P .env' --filter='P .env.*' --filter='P .phptypes-deploy' \\
             --filter='P storage/' --filter='P logs/' --filter='P uploads/' \\

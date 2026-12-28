@@ -5,7 +5,7 @@ const { session, shell, webContents } = require('electron');
 /** Separa os cookies e as permissões do site dos da IDE. */
 const PARTICAO = 'persist:navegador';
 /** Com a página em foco, estes atalhos continuam sendo da IDE. */
-const DA_IDE = new Set(['F5', 'shift+F5', 'ctrl+p', 'ctrl+b', 'ctrl+j', 'ctrl+shift+f', 'ctrl+shift+g', 'ctrl+shift+s']);
+const DA_IDE = new Set(['F5', 'shift+F5', 'ctrl+p', 'ctrl+b', 'ctrl+j', 'ctrl+shift+f', 'ctrl+shift+g', 'ctrl+shift+d', 'ctrl+shift+r', 'ctrl+shift+s']);
 const ehSite = (url) => /^https?:/.test(url);
 const ehDaqui = (url) => /^http:\/\/localhost(:\d+)?(\/|$)/.test(url);
 

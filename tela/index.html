@@ -53,6 +53,8 @@
     <button data-ferramenta="arquivos" title="Arquivos (Ctrl+Shift+E)" aria-label="Arquivos" aria-pressed="true"><span data-icone="arquivos"></span></button>
     <button data-ferramenta="conteudo" title="Pesquisar nos arquivos (Ctrl+Shift+F)" aria-label="Pesquisar nos arquivos" aria-pressed="false"><span data-icone="lupa"></span></button>
     <button data-ferramenta="git" title="Git (Ctrl+Shift+G)" aria-label="Git" aria-pressed="false"><span data-icone="git"></span></button>
+    <button data-ferramenta="docker" title="Docker (Ctrl+Shift+D)" aria-label="Docker" aria-pressed="false"><span data-icone="docker"></span></button>
+    <button data-ferramenta="rotas" title="Rotas (Ctrl+Shift+R)" aria-label="Rotas" aria-pressed="false"><span data-icone="rotas"></span></button>
   </nav>
   <aside id="lateral">
    <section id="arquivos">
@@ -100,6 +102,28 @@
     <div id="git-lista"></div>
     <div id="git-conta"><span data-icone="conta"></span><span></span><button class="botao link">Trocar</button></div>
    </section>
+   <section id="rotas" hidden>
+    <div class="titulo">
+      <span>Rotas</span>
+      <button id="rotas-nova" class="icone" title="Nova rota" aria-label="Nova rota"><span data-icone="mais"></span></button>
+    </div>
+    <p id="rotas-projeto"></p>
+    <div id="rotas-lista"></div>
+    <div id="rotas-vazio" hidden><p>Guarde aqui as rotas do projeto e veja o que cada uma responde.</p><button id="rotas-primeira" class="botao">Nova rota</button></div>
+    <button id="rotas-cookies" class="botao link" title="Sai das contas em que as rotas entraram" hidden>Esquecer cookies</button>
+   </section>
+   <section id="docker" hidden>
+    <div class="titulo">
+      <span>Docker</span>
+      <button id="docker-atualizar" class="icone" title="Atualizar" aria-label="Atualizar"><span data-icone="recarregar"></span></button>
+    </div>
+    <p id="docker-projeto"></p>
+    <p id="docker-recado" role="status"></p>
+    <div id="docker-lista"></div>
+    <p id="docker-vazio" hidden>Nenhuma ferramenta neste projeto. Escolha uma ao lado.</p>
+    <button id="docker-todos" class="botao" hidden></button>
+    <div id="docker-ligado" hidden><i></i><span></span><button id="docker-abrir" class="botao link">Abrir</button></div>
+   </section>
   </aside>
   <div id="divisor"></div>
   <section id="centro">
@@ -123,6 +147,48 @@
         </header>
         <div class="lados" aria-hidden="true"><span>Antes</span><span>Agora</span></div>
         <div id="comparador"></div>
+      </section>
+      <section id="rota-pagina" aria-label="Testar rota" hidden>
+        <input id="rota-nome" placeholder="Nome da rota" aria-label="Nome da rota" spellcheck="false">
+        <div id="rota-barra">
+          <select id="rota-metodo" aria-label="Método"><option>GET</option><option>POST</option><option>PUT</option><option>PATCH</option><option>DELETE</option><option>HEAD</option><option>OPTIONS</option></select>
+          <input id="rota-endereco" placeholder="/livros ou https://exemplo.com/livros" aria-label="Endereço" spellcheck="false">
+          <button id="rota-enviar" class="botao principal" title="Ctrl+Enter">Enviar</button>
+        </div>
+        <div id="rota-lados">
+          <section aria-label="Pedido">
+            <div class="partes" role="tablist">
+              <button role="tab" data-parte="rota-corpo" aria-selected="true">Corpo</button>
+              <button role="tab" data-parte="rota-cabecalhos" aria-selected="false">Cabeçalhos</button>
+              <button role="tab" data-parte="rota-acesso" aria-selected="false">Token</button>
+            </div>
+            <div id="rota-corpo">
+              <select id="rota-tipo" aria-label="Tipo do corpo"><option value="nenhum">Sem corpo</option><option value="json">JSON</option><option value="formulario">Formulário</option></select>
+              <p id="rota-sem-corpo">O pedido vai só com o endereço.</p>
+              <div id="rota-json" hidden></div>
+              <div id="rota-campos" class="pares" hidden></div>
+            </div>
+            <div id="rota-cabecalhos" class="pares" hidden></div>
+            <div id="rota-acesso" hidden>
+              <div><input id="rota-token" type="password" placeholder="Cole o token" aria-label="Token" autocomplete="off" spellcheck="false"><button id="rota-ver-token" class="icone" title="Mostrar o token" aria-label="Mostrar o token" aria-pressed="false"><span data-icone="olho"></span></button></div>
+              <p>Vai no cabeçalho Authorization, como Bearer. Fica cifrado neste computador, fora do projeto.</p>
+            </div>
+          </section>
+          <section aria-label="Resposta">
+            <div class="partes" role="tablist">
+              <button role="tab" data-parte="resposta-corpo" aria-selected="true">Resposta</button>
+              <button role="tab" data-parte="resposta-cabecalhos" aria-selected="false">Cabeçalhos</button>
+              <span id="resposta-resumo" hidden><b id="resposta-status"></b><small id="resposta-numeros"></small></span>
+            </div>
+            <div id="resposta-corpo"><p id="resposta-aviso" role="status"></p><div id="resposta-texto"></div></div>
+            <div id="resposta-cabecalhos" hidden></div>
+          </section>
+        </div>
+      </section>
+      <section id="docker-pagina" aria-label="Docker do projeto" hidden>
+        <p id="docker-andamento" role="status" hidden></p>
+        <div id="docker-ficha" hidden></div>
+        <div id="docker-catalogo"><h2>Ferramentas para o projeto</h2><div></div></div>
       </section>
       <section id="composer" aria-label="Pacotes do Composer" hidden>
         <form id="procura">
@@ -340,6 +406,8 @@
 <script src="projetos.js"></script>
 <script src="conteudo.js"></script>
 <script src="git.js"></script>
+<script src="docker.js"></script>
+<script src="rotas.js"></script>
 <script src="composer.js"></script>
 <script src="novo.js"></script>
 <script src="publicar.js"></script>
