@@ -1,5 +1,5 @@
 'use strict';
-/* global itensDoArquivo, itensDoCaminho, menuDaAba, menuDoEditor, icone, selo, ponte, monaco, require, abrirComposer, ligarComposer, abrirNovo, ligarNovo,
+/* global noEditor, itensDoArquivo, itensDoCaminho, menuDaAba, menuDoEditor, icone, selo, ponte, monaco, require, abrirComposer, ligarComposer, abrirNovo, ligarNovo,
    abrirPesquisa, ligarPesquisa, ligarMenus, salvarTudo, menuAberto, ligarPublicar, abrirMenuEm, ficha, criando, nomeDaFicha, fichaNaFrente, mostrarFicha, podeFecharFicha, fecharFicha, pacote, pacoteNaFrente, nomeDoPacote, mostrarPacote, podeFecharPacote, fecharPacote, site, siteMudou, siteNaFrente, nomeDoSite, mostrarSite, podeFecharSite, fecharSite, ligarSite, ligarNavegador, medirNavegador, ligarWeb, acompanharWeb, mudouWeb,
    mudancasDaFicha, atualizarFicha, abaDosPacotes, fecharComposer, projetos, projeto, usarProjeto, donoDe, variosProjetos, mostrarServidores, mostrarSaida, guardarErros,
    reabrirNoTphp, tirarProjeto, noProjeto, mostrarEscolhaDaSaida, abrirPasta, comecar, ligarProjetos, ligarConteudo, abrirConteudo, mostrarFerramenta, desenharFerramentas, refazerBusca, abrirConfiguracoes, ligarDicas, refazerReferencias */
@@ -1135,6 +1135,27 @@ function mostrarPosicao() {
     $('posicao').textContent = p ? `Linha ${p.lineNumber}, coluna ${p.column}` : '';
 }
 
+/** O Monaco vê o arquivo todo como PHP: na parte de HTML, o "//" apareceria na página. */
+function comentarLinha() {
+    const troca = noHtml() && monaco.languages.setLanguageConfiguration(editor.getModel().getLanguageId(), { comments: { blockComment: ['<!--', '-->'] } });
+    noEditor('editor.action.commentLine')();
+    troca && troca.dispose();
+}
+
+/** A linha do cursor, em um arquivo com PHP, começa fora do <?php ?>? */
+function noHtml() {
+    const modelo = editor.getModel();
+    const lingua = modelo.getLanguageId();
+    const { startLineNumber: linha } = editor.getSelection();
+    const coluna = modelo.getLineFirstNonWhitespaceColumn(linha);
+    if (!['php', 'tphp'].includes(lingua) || !coluna) {
+        return false;
+    }
+    const pedacos = monaco.editor.tokenize(modelo.getValue(), lingua)[linha - 1];
+    const { type } = pedacos.findLast(({ offset }) => offset < coluna);
+    return type === 'metatag.php' || !type.endsWith('.php');
+}
+
 const ATALHOS = {
     'F5': () => rodar(),
     'shift+F5': () => projeto && ponte.parar(projeto.pasta),
@@ -1157,6 +1178,7 @@ const ATALHOS = {
     'ctrl++': () => mudarLetra(1), // teclado numérico
     'ctrl+-': () => mudarLetra(-1),
     'ctrl+0': () => mudarLetra(0),
+    'ctrl+/': () => editor.hasTextFocus() && comentarLinha(), // o Monaco só conhece a "/" do teclado americano
     'ctrl+j': () => projeto && recolherPainel(),
     'ctrl+Tab': () => trocarAba(1),
     'ctrl+shift+Tab': () => trocarAba(-1),

@@ -1,7 +1,7 @@
 'use strict';
 /* global ponte, $, criar, tentar, recado, editor, projeto, projetos, donoDe, noProjeto, tirarProjeto, adicionarPasta, variosProjetos, reverter, abrirConteudo, mostrarFerramenta, ativo, abertos, salvar, estaSujo, fecharArquivo, abrirPasta, novoItem,
    abrirNovo, rodar, abrirPesquisa, abrirComposer, abrirVersoes, mostrarPainel, recolherPainel, esconderLateral, mudarLetra, nomeDe, abrirPublicar, abrirPublicarSite, medidas, mostrarGerados, mostrarMinimapa,
-   renomear, excluir, ehDaCopia, gerarPhp, gerarDist, abrirArquivo, abrirConfiguracoes, abaNaFrente, fecharFicha, rodarScript, comandoDoComposer, icone, mostrarNaArvore, monaco, ehTphp */
+   renomear, excluir, ehDaCopia, gerarPhp, gerarDist, abrirArquivo, abrirConfiguracoes, abaNaFrente, comentarLinha, fecharFicha, rodarScript, comandoDoComposer, icone, mostrarNaArvore, monaco, ehTphp */
 
 const comProjeto = () => projeto !== null;
 const FORMATA = /\.(html?|css|scss|less|js|mjs|cjs|ts|json)$/i;
@@ -57,7 +57,7 @@ const MENUS = {
         ['Localizar', noEditor('actions.find'), 'Ctrl+F', comArquivo],
         ['Substituir', noEditor('editor.action.startFindReplaceAction'), 'Ctrl+H', comArquivo],
         null,
-        ['Comentar linha', noEditor('editor.action.commentLine'), 'Ctrl+/', comArquivo],
+        ['Comentar linha', comentarLinha, 'Ctrl+/', comArquivo],
         ['Formatar documento', noEditor('editor.action.formatDocument'), 'Shift+Alt+F', () => comArquivo() && podeFormatar(), 'HTML, CSS, JavaScript e JSON'],
         [nomeDoRenomear(), noEditor('editor.action.rename'), 'F2', () => comArquivo() && podeRenomear()],
         ['Selecionar tudo', noEditor('editor.action.selectAll'), 'Ctrl+A', comArquivo],
@@ -256,7 +256,7 @@ async function menuDoEditor(e) {
         ['Colar', naJanela('paste'), 'Ctrl+V'],
         ['Selecionar tudo', noEditor('editor.action.selectAll'), 'Ctrl+A'],
         null,
-        ...(/\.(json|lock)$/i.test(ativo) ? [] : [['Comentar linha', noEditor('editor.action.commentLine'), 'Ctrl+/']]), // JSON não tem comentário
+        ...(/\.(json|lock)$/i.test(ativo) ? [] : [['Comentar linha', comentarLinha, 'Ctrl+/']]), // JSON não tem comentário
         ...(podeFormatar() ? [['Formatar documento', noEditor('editor.action.formatDocument'), 'Shift+Alt+F']] : []),
         ...(podeRenomear() ? [[nomeDoRenomear(), noEditor('editor.action.rename'), 'F2']] : []),
         null,
