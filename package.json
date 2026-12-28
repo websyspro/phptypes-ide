@@ -24,10 +24,15 @@
     "test:atalhos": "electron testes/atalhos.js",
     "test:git": "electron testes/git.js",
     "test:docker": "electron testes/docker.js",
-    "test:rotas": "electron testes/rotas.js"
+    "test:rotas": "electron testes/rotas.js",
+    "test:bancos": "electron testes/bancos.js",
+    "test:conectores": "node testes/conectores.js"
   },
   "dependencies": {
     "monaco-editor": "^0.52.2",
+    "mysql2": "^3.27.0",
+    "pg": "^8.23.1",
+    "tedious": "^20.6.0",
     "tphp": "github:websyspro/phptypes#v1.2.1"
   },
   "devDependencies": {

@@ -1,8 +1,8 @@
 'use strict';
 /* global ponte, $, criar, tentar, selo, abertos, estaSujo, editor, projeto, projetos, variosProjetos, abrirArquivo, medidas, esconderLateral, icone,
-   recado, salvar, aplicarTrocas, abrirGit, abrirDocker, abrirRotas */
+   recado, salvar, aplicarTrocas, abrirGit, abrirDocker, abrirRotas, abrirBancos */
 
-/** O que aparece ao lado do editor: 'arquivos', 'conteudo', 'git', 'docker' ou 'rotas'. */
+/** O que aparece ao lado do editor: 'arquivos', 'conteudo', 'git', 'docker', 'rotas' ou 'bancos'. */
 let ferramenta = 'arquivos';
 let resultado = null; // { arquivos, total, faltaram }, ou null sem busca
 /** Arquivos com os resultados recolhidos. */
@@ -39,6 +39,8 @@ function apertarFerramenta(qual) {
         abrirDocker();
     } else if (qual === 'rotas') {
         abrirRotas();
+    } else if (qual === 'bancos') {
+        abrirBancos();
     } else {
         mostrarFerramenta(qual);
     }

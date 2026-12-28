@@ -1,5 +1,5 @@
 'use strict';
-/* global abrirRotas, abaDasRotas, mostrarRotas, fecharRotas, ligarRotas, salvarRotas, abrirDocker, abaDoDocker, mostrarDocker, fecharDocker, ligarDocker, abrirGit, atualizarGit, ligarGit, mudanca, mostrarMudanca, fecharMudanca, nomeDaMudanca, noEditor, itensDoArquivo, itensDoCaminho, menuDaAba, menuDoEditor, icone, selo, ponte, monaco, require, abrirComposer, ligarComposer, abrirNovo, ligarNovo,
+/* global abrirBancos, abasDosBancos, ligarBancos, salvarSql, abrirRotas, abaDasRotas, mostrarRotas, fecharRotas, ligarRotas, salvarRotas, abrirDocker, abaDoDocker, mostrarDocker, fecharDocker, ligarDocker, abrirGit, atualizarGit, ligarGit, mudanca, mostrarMudanca, fecharMudanca, nomeDaMudanca, noEditor, itensDoArquivo, itensDoCaminho, menuDaAba, menuDoEditor, icone, selo, ponte, monaco, require, abrirComposer, ligarComposer, abrirNovo, ligarNovo,
    abrirPesquisa, ligarPesquisa, ligarMenus, salvarTudo, menuAberto, ligarPublicar, abrirMenuEm, ficha, criando, nomeDaFicha, fichaNaFrente, mostrarFicha, podeFecharFicha, fecharFicha, pacote, pacoteNaFrente, nomeDoPacote, mostrarPacote, podeFecharPacote, fecharPacote, site, siteMudou, siteNaFrente, nomeDoSite, mostrarSite, podeFecharSite, fecharSite, ligarSite, ligarNavegador, medirNavegador, ligarWeb, acompanharWeb, mudouWeb,
    mudancasDaFicha, atualizarFicha, abaDosPacotes, fecharComposer, projetos, projeto, usarProjeto, donoDe, variosProjetos, mostrarServidores, mostrarSaida, guardarErros,
    reabrirNoTphp, tirarProjeto, noProjeto, mostrarEscolhaDaSaida, abrirPasta, comecar, ligarProjetos, ligarConteudo, abrirConteudo, mostrarFerramenta, desenharFerramentas, refazerBusca, abrirConfiguracoes, ligarDicas, refazerReferencias */
@@ -606,11 +606,12 @@ function desenharAbas() {
     marcar();
 }
 
-/** As que não são arquivos: o antes e agora do Git, o Docker, as rotas, os pacotes do Composer, Novo projeto ou Configurações do projeto, Publicar projeto e Publicar pacote. Ficam depois dos arquivos. */
+/** As que não são arquivos: o antes e agora do Git, o Docker, as rotas, os bancos, os pacotes do Composer, Novo projeto ou Configurações do projeto, Publicar projeto e Publicar pacote. Ficam depois dos arquivos. */
 const abasDaIde = () => [
     ...(mudanca ? [{ id: 'mudanca', nome: nomeDaMudanca(), desenho: 'git', mostrar: () => mostrarMudanca(true), fechar: fecharMudanca }] : []),
     ...(abaDoDocker ? [{ id: 'docker-pagina', nome: 'Docker', desenho: 'docker', mostrar: abrirDocker, fechar: fecharDocker }] : []),
     ...(abaDasRotas ? [{ id: 'rota-pagina', nome: 'Rotas', desenho: 'rotas', mostrar: abrirRotas, fechar: fecharRotas }] : []),
+    ...abasDosBancos(),
     ...(abaDosPacotes ? [{ id: 'composer', nome: 'Pacotes do Composer', desenho: 'pacote', mostrar: () => abrirComposer(true), fechar: fecharComposer }] : []),
     ...(ficha ? [{ id: 'ficha', nome: nomeDaFicha(), desenho: ficha.novo ? 'mais' : 'ajustes', mostrar: () => mostrarFicha(true), fechar: fecharFicha,
         suja: !ficha.novo && ficha.antes !== undefined && Object.keys(mudancasDaFicha()).length > 0 }] : []),
@@ -618,7 +619,7 @@ const abasDaIde = () => [
     ...(pacote ? [{ id: 'publicar', nome: nomeDoPacote(), desenho: 'publicar', mostrar: () => mostrarPacote(true), fechar: fecharPacote }] : []),
 ];
 
-const PAGINAS = ['mudanca', 'docker-pagina', 'rota-pagina', 'composer', 'ficha', 'site', 'publicar'];
+const PAGINAS = ['mudanca', 'docker-pagina', 'rota-pagina', 'conexao-pagina', 'tabela-pagina', 'sql-pagina', 'composer', 'ficha', 'site', 'publicar'];
 
 /** @returns {?string} o id de uma aba da IDE, o caminho de um arquivo ou null */
 const abaNaFrente = () => PAGINAS.find((id) => !$(id).hidden) ?? ativo;
@@ -1183,6 +1184,7 @@ const ATALHOS = {
     'ctrl+shift+g': () => abrirGit(),
     'ctrl+shift+d': () => abrirDocker(),
     'ctrl+shift+r': () => abrirRotas(),
+    'ctrl+shift+b': () => abrirBancos(),
     'ctrl+b': () => projeto && esconderLateral(),
     'ctrl+=': () => mudarLetra(1),
     'ctrl+shift++': () => mudarLetra(1),
@@ -1228,6 +1230,7 @@ function ligarTela() {
     ligarGit();
     ligarDocker();
     ligarRotas();
+    ligarBancos();
     ligarComposer();
     ligarNovo();
     ligarPublicar();
@@ -1263,6 +1266,7 @@ function ligarTela() {
         // Um projeto sendo criado é cancelado ao fechar.
         if (await resolverSujos([...abertos.values()]) && (criando || await podeFecharFicha()) && await podeFecharSite() && podeFecharPacote()) {
             await salvarRotas();
+            await salvarSql();
             await ponte.fechar();
         }
     }));

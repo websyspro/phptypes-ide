@@ -1,0 +1,284 @@
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+const { randomUUID } = require('crypto');
+const { CONECTORES } = require('./conectores');
+
+const SEGURANCAS = ['nenhuma', 'tls', 'sem-conferir'];
+const PAGINA = 200;
+const FALHAS = [
+    [/ENOTFOUND|EAI_AGAIN/, 'Não achei este servidor. Confira o endereço.'],
+    [/ETIMEDOUT|ETIMEOUT|timeout expired|connection timeout/i, 'O servidor não respondeu a tempo. Confira o endereço, a porta e o firewall.'],
+    [/ER_ACCESS_DENIED_ERROR|28P01|28000|ELOGIN/, 'O banco recusou a entrada. Confira o usuário, a senha e o banco.'],
+    [/ER_BAD_DB_ERROR|3D000/, 'Este banco de dados não existe no servidor.'],
+    [/RSA public key/, 'Este servidor precisa de criptografia para receber a senha. Escolha "Com criptografia" na conexão.'],
+    [/HANDSHAKE_NO_SSL_SUPPORT|does not support SSL|did not negotiate encryption/i, 'O servidor não aceita criptografia. Se ele for deste computador, escolha "Sem criptografia".'],
+    [/self.signed|CERT_|certificate|altname/i, 'O certificado do servidor não é confiável. Se o servidor for seu, escolha "Sem conferir o certificado".'],
+    [/ECONNREFUSED|Could not connect/, 'Nada respondeu neste servidor e nesta porta. Confira se o banco está ligado.'], // depois dos motivos mais certos
+    [/not a database/, 'Este arquivo não é um banco SQLite.'],
+];
+
+/** As pastas e conexões da pessoa, iguais em todos os projetos, e as conversas com os bancos. */
+class Bancos {
+    /**
+     * @param {() => string} caminho
+     * @param {{ encryptString: (texto: string) => Buffer, decryptString: (dados: Buffer) => string, isEncryptionAvailable: () => boolean }} cofre o safeStorage
+     */
+    constructor(caminho, cofre) {
+        Object.assign(this, { caminho, cofre });
+        this.abertas = new Map(); // chave => promessa da conversa com o banco
+        this.rodando = new Set(); // chaves com um comando em andamento
+        this.canceladas = new Set();
+    }
+
+    /** @returns {object[]} pastas { id, tipo, nome, dentro } e conexões, que têm mais os dados do servidor */
+    get itens() {
+        if (!fs.existsSync(this.caminho())) {
+            return [];
+        }
+        try {
+            return JSON.parse(this.cofre.decryptString(Buffer.from(fs.readFileSync(this.caminho(), 'utf8'), 'base64')));
+        } catch {
+            throw new Error('Não consegui abrir as conexões guardadas. Elas só abrem no usuário do Windows que as salvou.');
+        }
+    }
+
+    set itens(itens) {
+        if (!this.cofre.isEncryptionAvailable()) {
+            throw new Error('O Windows não deixou cifrar as conexões. Nada foi salvo.');
+        }
+        fs.writeFileSync(`${this.caminho()}.novo`, this.cofre.encryptString(JSON.stringify(itens)).toString('base64'));
+        fs.renameSync(`${this.caminho()}.novo`, this.caminho());
+    }
+
+    /** O que a tela mostra. As senhas não vão para ela. */
+    ler() {
+        return this.itens.map(({ senha, rascunhos, ...item }) => ({ ...item, temSenha: Boolean(senha) }));
+    }
+
+    conexao(id) {
+        const achada = this.itens.find((i) => i.id === id && i.tipo === 'conexao');
+        if (!achada) {
+            throw new Error('Esta conexão não existe mais.');
+        }
+        return achada;
+    }
+
+    // ---------- Pastas e conexões ----------
+
+    /** @returns {string} o id */
+    guardarPasta({ id, nome, dentro }) {
+        const { itens } = this;
+        const antiga = itens.find((i) => i.id === id && i.tipo === 'pasta');
+        const pasta = { ...(antiga ?? { id: randomUUID(), tipo: 'pasta', dentro: pastaExistente(itens, dentro) }), nome: textoCurto(nome, 'Dê um nome para a pasta.') };
+        this.itens = antiga ? itens.map((i) => (i === antiga ? pasta : i)) : [...itens, pasta];
+        return pasta.id;
+    }
+
+    /** @returns {string} o id */
+    guardarConexao(pedido) {
+        const { itens } = this;
+        const antiga = itens.find((i) => i.id === pedido.id && i.tipo === 'conexao');
+        const conexao = {
+            id: antiga?.id ?? randomUUID(), tipo: 'conexao', nome: textoCurto(pedido.nome, 'Dê um nome para a conexão.'), dentro: pastaExistente(itens, pedido.dentro),
+            ...conferir(pedido, antiga), rascunhos: antiga?.rascunhos ?? {},
+        };
+        this.itens = antiga ? itens.map((i) => (i === antiga ? conexao : i)) : [...itens, conexao];
+        this.desconectar(conexao.id);
+        return conexao.id;
+    }
+
+    mover(id, dentro) {
+        const { itens } = this;
+        for (let p = dentro; p; p = itens.find((i) => i.id === p)?.dentro) {
+            if (p === id) {
+                throw new Error('Uma pasta não pode ir para dentro dela mesma.');
+            }
+        }
+        this.itens = itens.map((i) => (i.id === id ? { ...i, dentro: pastaExistente(itens, dentro) } : i));
+    }
+
+    /** O que estava dentro da pasta sobe para onde ela estava. */
+    excluir(id) {
+        const { itens } = this;
+        const { dentro } = itens.find((i) => i.id === id) ?? {};
+        this.itens = itens.filter((i) => i.id !== id).map((i) => (i.dentro === id ? { ...i, dentro } : i));
+        this.desconectar(id);
+    }
+
+    lerSql(id, base) {
+        return this.conexao(id).rascunhos[base ?? ''] ?? '';
+    }
+
+    guardarSql(id, base, texto) {
+        this.itens = this.itens.map((i) => (i.id === id && i.tipo === 'conexao' ? { ...i, rascunhos: { ...i.rascunhos, [base ?? '']: String(texto) } } : i));
+    }
+
+    // ---------- Conversa com os bancos ----------
+
+    async testar(pedido) {
+        const antiga = pedido.id ? this.conexao(pedido.id) : undefined;
+        const dados = conferir(pedido, antiga);
+        const conversa = await CONECTORES[dados.banco].abrir(dados, dados.base, () => {}).catch(explicar);
+        conversa.fechar();
+    }
+
+    /** @returns {Promise<?string[]>} null quando o banco é um arquivo só */
+    async bases(id) {
+        const { banco, base } = this.conexao(id);
+        if (!CONECTORES[banco].bases) {
+            return null;
+        }
+        const [{ linhas }] = await this.rodarEm(id, base, 'arvore', CONECTORES[banco].bases);
+        return linhas.map(([nome]) => nome).filter((nome) => base === '' || nome === base);
+    }
+
+    async tabelas(id, base) {
+        const [{ linhas }] = await this.rodarEm(id, base, 'arvore', this.conector(id).tabelas(base));
+        return linhas.map(([esquema, nome, tipo]) => ({ esquema, nome, tipo }));
+    }
+
+    async colunas(id, base, { esquema, nome }) {
+        const [{ linhas }] = await this.rodarEm(id, base, 'arvore', this.conector(id).colunas({ base, esquema, nome }));
+        return linhas.map(([coluna, tipo, nulo, chave]) => ({ nome: coluna, tipo, nulo: ehSim(nulo), chave: ehSim(chave) }));
+    }
+
+    /** Uma página da tabela, na ordem da chave. */
+    async linhas(id, base, { esquema, nome }, pagina) {
+        const c = this.conector(id);
+        const chaves = (await this.colunas(id, base, { esquema, nome })).filter((coluna) => coluna.chave).map((coluna) => c.nome(coluna.nome));
+        const ordem = chaves.join(', ') || c.ordem;
+        const pular = Math.max(0, Math.trunc(Number(pagina))) * PAGINA;
+        const [resultado] = await this.rodarEm(id, base, 'dados', `SELECT * FROM ${c.tabela({ base, esquema, nome })} ${ordem ? `ORDER BY ${ordem} ` : ''}${c.pagina(PAGINA + 1, pular)}`);
+        return { colunas: resultado.colunas, linhas: resultado.linhas.slice(0, PAGINA), pular, temMais: resultado.linhas.length > PAGINA };
+    }
+
+    /** @returns {Promise<{ cancelado: true }|{ resultados: object[], tempo: number }>} */
+    async rodarSql(id, base, sql) {
+        const chave = chaveDe(id, base, 'sql');
+        const inicio = performance.now();
+        try {
+            const resultados = await this.rodarEm(id, base, 'sql', sql);
+            return { resultados, tempo: Math.round(performance.now() - inicio) };
+        } catch (e) {
+            if (this.canceladas.has(chave)) {
+                return { cancelado: true };
+            }
+            throw e;
+        } finally {
+            this.canceladas.delete(chave);
+        }
+    }
+
+    async cancelarSql(id, base) {
+        const chave = chaveDe(id, base, 'sql');
+        if (this.rodando.has(chave)) {
+            this.canceladas.add(chave);
+            await (await this.abertas.get(chave))?.cancelar();
+        }
+    }
+
+    conector(id) {
+        return CONECTORES[this.conexao(id).banco];
+    }
+
+    /** Cada uso tem a sua conversa: uma consulta demorada, ou um USE, não atrapalha a árvore. */
+    async rodarEm(id, base, uso, sql) {
+        const chave = chaveDe(id, base, uso);
+        if (uso === 'sql' && this.rodando.has(chave)) {
+            throw new Error('O comando anterior ainda não terminou.');
+        }
+        this.rodando.add(chave);
+        try {
+            const conversa = await this.abrir(id, base, chave);
+            return await conversa.rodar(sql);
+        } catch (e) {
+            return explicar(e);
+        } finally {
+            this.rodando.delete(chave);
+        }
+    }
+
+    abrir(id, base, chave) {
+        if (!this.abertas.has(chave)) {
+            const conexao = this.conexao(id);
+            const esquecer = () => this.abertas.get(chave) === conversa && this.abertas.delete(chave);
+            const conversa = CONECTORES[conexao.banco].abrir(conexao, base, esquecer);
+            this.abertas.set(chave, conversa);
+            conversa.catch(esquecer);
+        }
+        return this.abertas.get(chave);
+    }
+
+    desconectar(id) {
+        for (const [chave, conversa] of this.abertas) {
+            if (JSON.parse(chave)[0] === id) {
+                this.abertas.delete(chave);
+                conversa.then((c) => c.fechar(), () => {});
+            }
+        }
+    }
+
+    /** Ao sair da IDE. */
+    fechar() {
+        this.abertas.forEach((conversa) => conversa.then((c) => c.fechar(), () => {}));
+        this.abertas.clear();
+    }
+}
+
+const chaveDe = (id, base, uso) => JSON.stringify([id, base ?? '', uso]);
+const ehSim = (valor) => ['1', 't', 'true'].includes(valor);
+const pastaExistente = (itens, id) => (itens.some((i) => i.id === id && i.tipo === 'pasta') ? id : null);
+
+function textoCurto(texto, recusa) {
+    const limpo = String(texto ?? '').trim().slice(0, 120);
+    if (limpo === '') {
+        throw new Error(recusa);
+    }
+    return limpo;
+}
+
+/** Os dados do servidor. Sem senha nova, vale a guardada, mas só para o mesmo servidor e usuário. */
+function conferir({ banco, servidor, porta, usuario, senha, base, seguranca, arquivo }, antiga) {
+    if (!Object.hasOwn(CONECTORES, banco)) {
+        throw new Error('Banco desconhecido.');
+    }
+    if (banco === 'sqlite') {
+        const caminho = String(arquivo ?? '').trim();
+        if (!path.isAbsolute(caminho) || !fs.existsSync(caminho)) {
+            throw new Error('Escolha o arquivo do banco SQLite.');
+        }
+        return { banco, arquivo: caminho, base: '' };
+    }
+    const dados = { banco, servidor: String(servidor ?? '').trim(), porta: Number(porta), usuario: String(usuario ?? '').trim(), base: String(base ?? '').trim(), seguranca };
+    if (dados.servidor === '' || /[\s/]/.test(dados.servidor)) {
+        throw new Error('Escreva só o endereço do servidor, como localhost ou banco.exemplo.com.');
+    }
+    if (!Number.isInteger(dados.porta) || dados.porta < 1 || dados.porta > 65535 || !SEGURANCAS.includes(seguranca)) {
+        throw new Error('A porta precisa ser um número de 1 a 65535.');
+    }
+    const mesmo = antiga && ['banco', 'servidor', 'porta', 'usuario'].every((c) => antiga[c] === dados[c]);
+    if (!senha && antiga?.senha && !mesmo) {
+        throw new Error('O servidor ou o usuário mudou. Escreva a senha de novo.');
+    }
+    return { ...dados, senha: senha ? String(senha) : (antiga?.senha ?? '') };
+}
+
+/** Os erros de SQL ficam como o banco escreveu. @returns {never} */
+function explicar(e) {
+    const texto = [e.code, e.cause?.code, e.message, ...(e.errors ?? []).map((x) => x.code ?? x.message)].filter(Boolean).join(' ');
+    throw new Error(FALHAS.find(([padrao]) => padrao.test(texto))?.[1] ?? e.message);
+}
+
+/** @returns {?string} o que o comando apaga ou muda sem volta, para perguntar antes */
+function perigoDe(sql) {
+    const limpo = sql.replace(/--[^\n]*|\/\*[^]*?\*\/|'(?:[^'\\]|''|\\.)*'|"[^"]*"|`[^`]*`/g, ' ');
+    const comandos = limpo.split(/;|^\s*GO\s*$/im).map((c) => c.trim());
+    if (comandos.some((c) => /^(drop|truncate)\b/i.test(c))) {
+        return 'O comando apaga uma tabela, um banco ou todas as linhas.';
+    }
+    return comandos.some((c) => /^(delete|update)\b/i.test(c) && !/\bwhere\b/i.test(c)) ? 'O comando não tem WHERE, e muda todas as linhas da tabela.' : null;
+}
+
+module.exports = { Bancos, perigoDe };

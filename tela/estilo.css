@@ -231,26 +231,26 @@ kbd { font: inherit; }
 .pacote summary { cursor: pointer; width: fit-content; }
 .pacote ul { margin: 4px 0; padding-left: 20px; }
 .pacote a { color: var(--texto); }
-:is(#ficha, #site, #publicar) { position: absolute; inset: 0; z-index: 10; overflow: auto; padding: 24px 24px 0; background: var(--fundo); }
-:is(#ficha, #site, #publicar) form { max-width: 680px; margin-inline: auto; }
-:is(#ficha, #site, #publicar) h1 { margin: 0 0 18px; font-size: 20px; }
-:is(#ficha, #site, #publicar) h2 { grid-column: 1 / 3; margin: 14px 0 0; padding-top: 18px; border-top: 1px solid var(--linha); font-size: 14px; }
-:is(#ficha, #site, #publicar) fieldset { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 12px 16px; align-items: start; margin: 0; padding: 0; border: 0; }
-:is(#ficha, #site, #publicar) fieldset:disabled { opacity: .5; }
-:is(#ficha, #site, #publicar) fieldset > :is(label, span):not(#ficha-tipo) { padding-top: 7px; color: var(--fraco); }
-:is(#ficha, #site, #publicar) #ficha-tipo { padding-top: 7px; }
-:is(#ficha, #site, #publicar) :is(input:not([type="radio"]), select) { width: 100%; height: 32px; padding: 0 10px; font: inherit; color: inherit; background: var(--barra); border: 1px solid var(--contorno); border-radius: 6px; }
-:is(#ficha, #site, #publicar) input:read-only:not([type="radio"], :disabled) { color: var(--fraco); background: none; border-style: dashed; }
-:is(#ficha, #site, #publicar) :is(#ficha-php, #ficha-porta, #ficha-licenca) { width: 200px; }
-:is(#ficha, #site, #publicar) small { display: block; color: var(--fraco); overflow-wrap: anywhere; }
-:is(#ficha, #site, #publicar) div > small:not(:empty) { margin-top: 5px; }
-:is(#ficha, #site, #publicar) .opcoes small { margin: 0; }
-:is(#ficha, #site, #publicar) .junto { display: flex; gap: 6px; }
-:is(#ficha, #site, #publicar) .botao { height: 32px; }
-:is(#ficha, #site, #publicar) .botao:not(.principal) { background: var(--realce); }
-:is(#ficha, #site, #publicar) footer { position: sticky; bottom: 0; display: flex; align-items: center; gap: 8px; margin-top: 22px; padding: 14px 0; background: var(--fundo); border-top: 1px solid var(--linha); }
-:is(#ficha-aviso, #site-aviso, #pub-aviso) { flex: 1; min-width: 0; margin: 0; color: var(--fraco); max-height: 5.8em; overflow: auto; overflow-wrap: anywhere; user-select: text; }
-:is(#ficha-aviso, #site-aviso, #pub-aviso).erro { color: var(--vermelho); }
+:is(#ficha, #site, #publicar, #conexao-pagina) { position: absolute; inset: 0; z-index: 10; overflow: auto; padding: 24px 24px 0; background: var(--fundo); }
+:is(#ficha, #site, #publicar, #conexao-pagina) form { max-width: 680px; margin-inline: auto; }
+:is(#ficha, #site, #publicar, #conexao-pagina) h1 { margin: 0 0 18px; font-size: 20px; }
+:is(#ficha, #site, #publicar, #conexao-pagina) h2 { grid-column: 1 / 3; margin: 14px 0 0; padding-top: 18px; border-top: 1px solid var(--linha); font-size: 14px; }
+:is(#ficha, #site, #publicar, #conexao-pagina) fieldset { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 12px 16px; align-items: start; margin: 0; padding: 0; border: 0; }
+:is(#ficha, #site, #publicar, #conexao-pagina) fieldset:disabled { opacity: .5; }
+:is(#ficha, #site, #publicar, #conexao-pagina) fieldset > :is(label, span):not(#ficha-tipo) { padding-top: 7px; color: var(--fraco); }
+:is(#ficha, #site, #publicar, #conexao-pagina) #ficha-tipo { padding-top: 7px; }
+:is(#ficha, #site, #publicar, #conexao-pagina) :is(input:not([type="radio"]), select) { width: 100%; height: 32px; padding: 0 10px; font: inherit; color: inherit; background: var(--barra); border: 1px solid var(--contorno); border-radius: 6px; }
+:is(#ficha, #site, #publicar, #conexao-pagina) input:read-only:not([type="radio"], :disabled) { color: var(--fraco); background: none; border-style: dashed; }
+:is(#ficha, #site, #publicar, #conexao-pagina) :is(#ficha-php, #ficha-porta, #ficha-licenca) { width: 200px; }
+:is(#ficha, #site, #publicar, #conexao-pagina) small { display: block; color: var(--fraco); overflow-wrap: anywhere; }
+:is(#ficha, #site, #publicar, #conexao-pagina) div > small:not(:empty) { margin-top: 5px; }
+:is(#ficha, #site, #publicar, #conexao-pagina) .opcoes small { margin: 0; }
+:is(#ficha, #site, #publicar, #conexao-pagina) .junto { display: flex; gap: 6px; }
+:is(#ficha, #site, #publicar, #conexao-pagina) .botao { height: 32px; }
+:is(#ficha, #site, #publicar, #conexao-pagina) .botao:not(.principal) { background: var(--realce); }
+:is(#ficha, #site, #publicar, #conexao-pagina) footer { position: sticky; bottom: 0; display: flex; align-items: center; gap: 8px; margin-top: 22px; padding: 14px 0; background: var(--fundo); border-top: 1px solid var(--linha); }
+:is(#ficha-aviso, #site-aviso, #pub-aviso, #con-aviso) { flex: 1; min-width: 0; margin: 0; color: var(--fraco); max-height: 5.8em; overflow: auto; overflow-wrap: anywhere; user-select: text; }
+:is(#ficha-aviso, #site-aviso, #pub-aviso, #con-aviso).erro { color: var(--vermelho); }
 #site .botao.link { background: none; }
 #site .botao.link:hover { background: var(--realce); }
 #site .junto { flex-wrap: wrap; align-items: center; }
@@ -494,3 +494,44 @@ kbd { font: inherit; }
 #resposta-cabecalhos p { margin-bottom: 5px; font: 12px/1.5 "Cascadia Code", Consolas, monospace; }
 #resposta-cabecalhos b { color: var(--texto); font-weight: 600; }
 @container (max-width: 640px) { #rota-lados { grid-template: repeat(2, minmax(0, 1fr)) / minmax(0, 1fr); } }
+
+#bancos-vazio { margin: 0 14px; color: var(--fraco); }
+#bancos-vazio p { margin: 0 0 12px; }
+#bancos-vazio .botao { color: var(--texto); background: var(--realce); }
+#bancos-lista { flex: 1; min-height: 0; padding-bottom: 28px; overflow: auto; }
+.no-do-banco { display: flex; align-items: center; gap: 6px; width: 100%; height: 26px; padding: 0 12px 0 calc(8px + var(--nivel, 0) * 14px); text-align: left; }
+.no-do-banco:hover { background: var(--realce); }
+.no-do-banco.ativo { background: #2b3a36; }
+.no-do-banco.recebe, #bancos-lista.recebe { box-shadow: inset 0 0 0 1px var(--verde); }
+.no-do-banco i { flex: none; width: 14px; height: 14px; }
+.no-do-banco i .desenho { width: 12px; height: 14px; color: var(--fraco); }
+.no-do-banco > .desenho { color: var(--fraco); }
+.no-do-banco.pasta > .desenho { color: var(--amarelo); }
+.no-do-banco.mysql > .desenho { color: var(--laranja); } .no-do-banco.postgres > .desenho { color: var(--azul); } .no-do-banco.sqlserver > .desenho { color: var(--rosa); } .no-do-banco.sqlite > .desenho { color: var(--verde); }
+.no-do-banco span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.no-do-banco small { flex: 0 1 auto; min-width: 0; margin-left: auto; overflow: hidden; color: var(--fraco); text-overflow: ellipsis; white-space: nowrap; }
+.no-do-banco input { flex: 1; min-width: 0; height: 21px; font: inherit; color: inherit; background: var(--fundo); border: 1px solid var(--verde); border-radius: 3px; outline: 0; }
+#bancos-lista p { margin: 0; padding: 4px 12px 4px calc(28px + var(--nivel, 0) * 14px); color: var(--fraco); overflow-wrap: anywhere; }
+:is(#bancos-lista, .pagina-de-dados) p.com-erro { color: var(--vermelho); }
+
+#conexao-pagina .junto #con-porta { flex: none; width: 96px; }
+#con-aviso.certo { color: var(--verde); }
+.pagina-de-dados { position: absolute; inset: 0; z-index: 10; display: flex; flex-direction: column; gap: 10px; padding: 10px 16px 0; background: var(--fundo); }
+.pagina-de-dados header { display: flex; align-items: center; flex: none; gap: 8px; min-height: 32px; }
+.pagina-de-dados h2 { margin: 0; font-size: 15px; white-space: nowrap; }
+.pagina-de-dados header small { overflow: hidden; color: var(--fraco); text-overflow: ellipsis; white-space: nowrap; }
+.pagina-de-dados header small:nth-of-type(1) { flex: 1; }
+.pagina-de-dados header .botao:not(.principal) { background: var(--realce); }
+.pagina-de-dados header button:disabled { opacity: .35; cursor: default; }
+.pagina-de-dados p { margin: 0 0 8px; color: var(--fraco); overflow-wrap: anywhere; user-select: text; white-space: pre-wrap; }
+#tabela-dados { flex: 1; min-height: 0; overflow: auto; }
+#sql-texto { flex: 2; min-height: 0; overflow: hidden; border: 1px solid var(--linha); border-radius: 6px; }
+#sql-resultado { flex: 3; min-height: 0; overflow: auto; }
+.grade { width: max-content; min-width: 100%; margin-bottom: 14px; }
+.grade table { border-spacing: 0; font: 12px/1.5 "Cascadia Code", Consolas, monospace; }
+.grade :is(th, td) { max-width: 340px; padding: 4px 10px; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; border: solid var(--linha); border-width: 0 1px 1px 0; }
+.grade td { user-select: text; }
+.grade thead th { position: sticky; top: 0; z-index: 1; font-weight: 600; background: var(--barra); }
+.grade tbody th { color: var(--fraco); font-weight: 400; text-align: right; font-variant-numeric: tabular-nums; }
+.grade tbody tr:hover { background: var(--barra); }
+.grade .nulo { color: var(--fraco); font-style: italic; }

@@ -17,6 +17,7 @@ const { Sites } = require('./site');
 const { GitHub, repositorioDe } = require('./github');
 const { Git } = require('./git');
 const { Rotas } = require('./rotas');
+const { Bancos, perigoDe } = require('./bancos');
 const { Docker, FERRAMENTAS, acharDockerDesktop } = require('./docker');
 const { ARQUIVO: ARQUIVO_DO_ACTIONS } = require('./actions');
 const { espelhoDe, geradoDe, ehCompilado } = require('./espelho');
@@ -58,6 +59,7 @@ const avisar = (canal, dados) => {
 };
 const preferencias = new Preferencias(() => path.join(app.getPath('userData'), 'preferencias.json'));
 const sites = new Sites(() => path.join(app.getPath('userData'), 'sites.json'), safeStorage);
+const bancos = new Bancos(() => path.join(app.getPath('userData'), 'conexoes'), safeStorage);
 const rotas = new Rotas(() => path.join(app.getPath('userData'), 'rotas.json'), safeStorage);
 /** Na pasta local do usuário: são arquivos grandes, que não devem ir para outras máquinas da rede. */
 const PASTA_LOCAL = process.env.PHPTYPES_DADOS ?? path.join(process.env.LOCALAPPDATA ?? app.getPath('userData'), 'PHPTypes');
@@ -84,6 +86,7 @@ app.on('before-quit', () => {
     versoes.cancelar();
     composer.cancelar();
     docker.cancelar();
+    bancos.fechar();
 });
 
 /** Entrega os arquivos da tela e do Monaco, e nada fora dessas duas pastas. */
@@ -669,6 +672,63 @@ const acoes = {
         }
     },
     copiarDoSite: (nome, qual) => copiar(sites.valorDe(doProjeto(qual).pasta, nome), ['SSH_PRIVATE_KEY', 'ENV_FILE'].includes(nome)),
+    lerConexoes: () => bancos.ler(),
+    guardarPastaDeConexoes: (pasta) => bancos.guardarPasta(pasta),
+    guardarConexao: (dados) => bancos.guardarConexao(dados),
+    moverConexao: (id, dentro) => bancos.mover(id, dentro),
+    /** @returns {Promise<boolean>} false se a pessoa desistiu */
+    excluirConexao: async (id) => {
+        const { nome, tipo } = bancos.ler().find((i) => i.id === id) ?? {};
+        const { response } = await dialog.showMessageBox(janela, {
+            type: 'question',
+            message: `Excluir "${nome}"?`,
+            detail: tipo === 'pasta' ? 'As conexões e pastas de dentro dela continuam na lista.' : 'O banco de dados continua como está. A IDE esquece a senha e o SQL desta conexão.',
+            buttons: ['Excluir', 'Cancelar'],
+            defaultId: 1,
+            cancelId: 1,
+            noLink: true,
+        });
+        response === 0 && bancos.excluir(id);
+        return response === 0;
+    },
+    testarConexao: (dados) => bancos.testar(dados),
+    escolherSqlite: async () => {
+        const { canceled, filePaths } = await dialog.showOpenDialog(janela, {
+            title: 'Qual é o banco SQLite?', defaultPath: atual ?? undefined, properties: ['openFile'],
+            filters: [{ name: 'SQLite', extensions: ['sqlite', 'sqlite3', 'db', 'db3'] }, { name: 'Todos os arquivos', extensions: ['*'] }],
+        });
+        return canceled ? null : filePaths[0];
+    },
+    /** @returns {number} quantos entraram; os que já estão na lista ficam como estão */
+    conexoesDoDocker: (qual) => {
+        const { pasta } = doProjeto(qual);
+        const guardadas = bancos.ler();
+        const novos = docker.bancos(pasta).filter((b) => !guardadas.some((g) => g.servidor === b.servidor && g.porta === Number(b.porta) && g.banco === b.banco && g.base === b.base));
+        novos.forEach((b) => bancos.guardarConexao({ ...b, nome: `${path.basename(pasta)} (Docker)` }));
+        return novos.length;
+    },
+    desconectarBanco: (id) => bancos.desconectar(id),
+    basesDaConexao: (id) => bancos.bases(id),
+    tabelasDaBase: (id, base) => bancos.tabelas(id, base),
+    colunasDaTabela: (id, base, tabela) => bancos.colunas(id, base, tabela),
+    linhasDaTabela: (id, base, tabela, pagina) => bancos.linhas(id, base, tabela, pagina),
+    lerSql: (id, base) => bancos.lerSql(id, base),
+    guardarSql: (id, base, texto) => bancos.guardarSql(id, base, texto),
+    /** @returns {Promise<?object>} null se a pessoa desistiu */
+    rodarSql: async (id, base, sql) => {
+        const perigo = perigoDe(sql);
+        const { response } = perigo === null ? { response: 0 } : await dialog.showMessageBox(janela, {
+            type: 'warning',
+            message: `Executar em "${bancos.conexao(id).nome}"?`,
+            detail: `${perigo} Isso não pode ser desfeito.`,
+            buttons: ['Executar', 'Cancelar'],
+            defaultId: 1,
+            cancelId: 1,
+            noLink: true,
+        });
+        return response === 0 ? bancos.rodarSql(id, base, sql) : null;
+    },
+    cancelarSql: (id, base) => bancos.cancelarSql(id, base),
     lerRotas: (pasta) => rotas.ler(doProjeto(pasta).pasta),
     guardarRotas: (pasta, lista) => rotas.guardar(doProjeto(pasta).pasta, lista),
     enviarRota: (qual, rota) => {

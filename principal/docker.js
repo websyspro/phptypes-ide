@@ -168,6 +168,15 @@ class Docker {
         });
     }
 
+    /** Os bancos do projeto, prontos para a ferramenta Bancos. */
+    bancos(pasta) {
+        const env = lerDoProjeto(pasta);
+        return lerCompose(pasta).ferramentas.filter(({ id }) => FERRAMENTAS[id].banco).map(({ id, prefixo }) => ({
+            banco: id, servidor: env.get(`${prefixo}_HOST`), porta: env.get(`${prefixo}_PORT`), usuario: env.get(`${prefixo}_USERNAME`),
+            senha: env.get(`${prefixo}_PASSWORD`), base: env.get(`${prefixo}_DATABASE`), seguranca: 'nenhuma',
+        }));
+    }
+
     /** @returns {string} */
     senha(pasta, id) {
         const { prefixo } = lerCompose(pasta).ferramentas.find((f) => f.id === id) ?? {};
@@ -400,4 +409,4 @@ function explicar(texto) {
     return casos.find(([padrao]) => padrao.test(texto))?.[1] ?? 'O Docker não conseguiu terminar. Veja os detalhes em Saída.';
 }
 
-module.exports = { Docker, FERRAMENTAS, acharDockerDesktop };
+module.exports = { Docker, FERRAMENTAS, acharDockerDesktop, textoDoCompose };

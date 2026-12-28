@@ -55,6 +55,7 @@
     <button data-ferramenta="git" title="Git (Ctrl+Shift+G)" aria-label="Git" aria-pressed="false"><span data-icone="git"></span></button>
     <button data-ferramenta="docker" title="Docker (Ctrl+Shift+D)" aria-label="Docker" aria-pressed="false"><span data-icone="docker"></span></button>
     <button data-ferramenta="rotas" title="Rotas (Ctrl+Shift+R)" aria-label="Rotas" aria-pressed="false"><span data-icone="rotas"></span></button>
+    <button data-ferramenta="bancos" title="Bancos de dados (Ctrl+Shift+B)" aria-label="Bancos de dados" aria-pressed="false"><span data-icone="banco"></span></button>
   </nav>
   <aside id="lateral">
    <section id="arquivos">
@@ -111,6 +112,16 @@
     <div id="rotas-lista"></div>
     <div id="rotas-vazio" hidden><p>Guarde aqui as rotas do projeto e veja o que cada uma responde.</p><button id="rotas-primeira" class="botao">Nova rota</button></div>
     <button id="rotas-cookies" class="botao link" title="Sai das contas em que as rotas entraram" hidden>Esquecer cookies</button>
+   </section>
+   <section id="bancos" hidden>
+    <div class="titulo">
+      <span>Bancos de dados</span>
+      <button id="bancos-docker" class="icone" title="Trazer os bancos do Docker deste projeto" aria-label="Trazer os bancos do Docker deste projeto"><span data-icone="docker"></span></button>
+      <button id="bancos-pasta" class="icone" title="Nova pasta" aria-label="Nova pasta"><span data-icone="novaPasta"></span></button>
+      <button id="bancos-nova" class="icone" title="Nova conexão" aria-label="Nova conexão"><span data-icone="mais"></span></button>
+    </div>
+    <div id="bancos-vazio" hidden><p>Guarde aqui as conexões com os seus bancos. Elas aparecem em todos os projetos.</p><button id="bancos-primeira" class="botao">Nova conexão</button></div>
+    <div id="bancos-lista"></div>
    </section>
    <section id="docker" hidden>
     <div class="titulo">
@@ -184,6 +195,53 @@
             <div id="resposta-cabecalhos" hidden></div>
           </section>
         </div>
+      </section>
+      <section id="conexao-pagina" aria-labelledby="con-titulo" hidden>
+        <form>
+          <h1 id="con-titulo"></h1>
+          <fieldset>
+            <span class="rotulo" id="con-r1">Banco</span>
+            <div class="opcoes" role="radiogroup" aria-labelledby="con-r1">
+              <label><input type="radio" name="banco" value="mysql">MySQL<small>E MariaDB</small></label>
+              <label><input type="radio" name="banco" value="postgres">PostgreSQL<small>Servidor</small></label>
+              <label><input type="radio" name="banco" value="sqlserver">SQL Server<small>Com usuário e senha</small></label>
+              <label><input type="radio" name="banco" value="sqlite">SQLite<small>Um arquivo</small></label>
+            </div>
+            <label for="con-nome">Nome</label>
+            <input id="con-nome" maxlength="120" placeholder="Loja, produção" autocomplete="off">
+            <label for="con-pasta">Pasta</label>
+            <select id="con-pasta"></select>
+            <label for="con-arquivo" data-de="arquivo">Arquivo</label>
+            <div class="junto" data-de="arquivo"><input id="con-arquivo" spellcheck="false" autocomplete="off"><button type="button" id="con-escolher" class="botao">Escolher…</button></div>
+            <label for="con-servidor" data-de="servidor">Servidor</label>
+            <div class="junto" data-de="servidor"><input id="con-servidor" spellcheck="false" autocomplete="off"><input id="con-porta" type="number" min="1" max="65535" aria-label="Porta"></div>
+            <label for="con-usuario" data-de="servidor">Usuário</label>
+            <input id="con-usuario" data-de="servidor" spellcheck="false" autocomplete="off">
+            <label for="con-senha" data-de="servidor">Senha</label>
+            <div data-de="servidor"><input id="con-senha" type="password" autocomplete="off"><small>Fica cifrada neste computador.</small></div>
+            <label for="con-base" data-de="servidor">Banco inicial</label>
+            <div data-de="servidor"><input id="con-base" spellcheck="false" autocomplete="off"><small>Em branco, a lista mostra todos.</small></div>
+            <label for="con-seguranca" data-de="servidor">Segurança</label>
+            <select id="con-seguranca" data-de="servidor"><option value="nenhuma">Sem criptografia</option><option value="tls">Com criptografia</option><option value="sem-conferir">Com criptografia, sem conferir o certificado</option></select>
+          </fieldset>
+          <footer><p id="con-aviso" role="status"></p><button type="button" id="con-testar" class="botao">Testar conexão</button><button id="con-salvar" class="botao principal">Salvar</button></footer>
+        </form>
+      </section>
+      <section id="tabela-pagina" class="pagina-de-dados" aria-label="Dados da tabela" hidden>
+        <header>
+          <h2 id="tabela-nome"></h2><small id="tabela-onde"></small>
+          <small id="tabela-quais" role="status"></small>
+          <button id="tabela-antes" class="icone" title="Linhas anteriores" aria-label="Linhas anteriores"><span data-icone="voltar"></span></button>
+          <button id="tabela-depois" class="icone" title="Próximas linhas" aria-label="Próximas linhas"><span data-icone="lado"></span></button>
+          <button id="tabela-atualizar" class="icone" title="Atualizar" aria-label="Atualizar"><span data-icone="recarregar"></span></button>
+          <button id="tabela-sql" class="botao">Abrir SQL</button>
+        </header>
+        <div id="tabela-dados"></div>
+      </section>
+      <section id="sql-pagina" class="pagina-de-dados" aria-label="SQL" hidden>
+        <header><h2>SQL</h2><small id="sql-onde"></small><button id="sql-rodar" class="botao principal" title="Ctrl+Enter"></button></header>
+        <div id="sql-texto"></div>
+        <div id="sql-resultado" role="status"></div>
       </section>
       <section id="docker-pagina" aria-label="Docker do projeto" hidden>
         <p id="docker-andamento" role="status" hidden></p>
@@ -408,6 +466,7 @@
 <script src="git.js"></script>
 <script src="docker.js"></script>
 <script src="rotas.js"></script>
+<script src="bancos.js"></script>
 <script src="composer.js"></script>
 <script src="novo.js"></script>
 <script src="publicar.js"></script>
