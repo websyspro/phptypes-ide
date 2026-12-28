@@ -1,0 +1,621 @@
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+const { fileURLToPath, pathToFileURL } = require('url');
+const { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol, shell } = require('electron');
+const { ProjetoAberto } = require('./aberto');
+const { Composer, COMANDOS } = require('./composer');
+const { lerComposer } = require('./composer-json');
+const { criarProjeto } = require('./novo');
+const { Php } = require('./php');
+const { Preferencias } = require('./preferencias');
+const { temTipos, lerProjeto, gravarProjeto, portaDe } = require('./projeto');
+const { Publicador, acharGit } = require('./publicar');
+const { gerarDist } = require('./dist');
+const { espelhoDe, geradoDe } = require('./espelho');
+const { compilar, preparar, responde } = require('./execucao');
+const { Versoes } = require('./versoes');
+
+const RAIZ = path.join(__dirname, '..');
+const ORIGENS = {
+    '/monaco/': path.join(RAIZ, 'node_modules', 'monaco-editor', 'min'),
+    '/': path.join(RAIZ, 'tela'),
+};
+const FUNDO = '#15171c';
+/** Os botões de minimizar, maximizar e fechar são do Windows e ficam por cima da página. */
+const BOTOES = { color: '#1b1e25', symbolColor: '#c9ced8', height: 43 };
+/** As mesmas cores sob o fundo escuro (60% de preto) de uma janela de diálogo. */
+const BOTOES_ESCUROS = { color: '#0b0c0f', symbolColor: '#505256', height: 43 };
+
+if (process.env.PHPTYPES_DADOS) {
+    app.setPath('userData', process.env.PHPTYPES_DADOS); // os testes não mexem nas preferências reais
+}
+
+protocol.registerSchemesAsPrivileged([
+    { scheme: 'ide', privileges: { standard: true, secure: true, supportFetchAPI: true } },
+]);
+
+let janela;
+/** pasta => ProjetoAberto, na ordem da lista */
+const projetos = new Map();
+let busca = 0; // conta as buscas no conteúdo; só a última responde
+let atual = null; // a pasta do projeto em que a pessoa está
+let donoDoComposer = null; // a pasta do projeto que mostra o que o Composer escreve
+let podeFechar = false;
+let publicacao = null; // publicação em andamento
+let criacao = null; // projeto novo em andamento
+
+const avisar = (canal, dados) => {
+    if (janela && !janela.isDestroyed()) {
+        janela.webContents.send(canal, dados);
+    }
+};
+const preferencias = new Preferencias(() => path.join(app.getPath('userData'), 'preferencias.json'));
+/** Na pasta local do usuário: são arquivos grandes, que não devem ir para outras máquinas da rede. */
+const PASTA_LOCAL = process.env.PHPTYPES_DADOS ?? path.join(process.env.LOCALAPPDATA ?? app.getPath('userData'), 'PHPTypes');
+const PASTA_PHPS = path.join(PASTA_LOCAL, 'php');
+const phps = new Php(preferencias, PASTA_PHPS);
+const versoes = new Versoes(PASTA_PHPS, (...a) => net.fetch(...a));
+const composer = new Composer(
+    path.join(PASTA_LOCAL, 'composer', 'composer.phar'),
+    (...a) => net.fetch(...a),
+    (texto) => avisar('saida', { pasta: donoDoComposer, texto }),
+);
+const publicador = new Publicador(composer, (...a) => net.fetch(...a), (texto) => avisar('saida', { pasta: donoDoComposer, texto }), (texto) => avisar('etapa', texto));
+
+app.whenReady().then(() => {
+    Menu.setApplicationMenu(null);
+    protocol.handle('ide', servirTela);
+    criarJanela();
+});
+app.on('window-all-closed', () => app.quit());
+app.on('before-quit', () => {
+    projetos.forEach((p) => p.fecharAgora());
+    versoes.cancelar();
+    composer.cancelar();
+});
+
+/** Entrega os arquivos da tela e do Monaco, e nada fora dessas duas pastas. */
+function servirTela(pedido) {
+    const caminho = decodeURIComponent(new URL(pedido.url).pathname);
+    const prefixo = caminho.startsWith('/monaco/') ? '/monaco/' : '/';
+    const base = ORIGENS[prefixo];
+    const arquivo = path.resolve(base, caminho.slice(prefixo.length));
+    if (!arquivo.startsWith(base + path.sep)) {
+        return new Response('Não encontrado', { status: 404 });
+    }
+    return net.fetch(pathToFileURL(arquivo).href);
+}
+
+function criarJanela() {
+    janela = new BrowserWindow({
+        width: 1280,
+        height: 800,
+        minWidth: 720,
+        minHeight: 480,
+        backgroundColor: FUNDO,
+        title: 'PHPTypes',
+        titleBarStyle: 'hidden',
+        titleBarOverlay: BOTOES,
+        webPreferences: { preload: path.join(__dirname, 'preload.js'), sandbox: true, contextIsolation: true },
+    });
+    janela.loadURL('ide://app/index.html');
+
+    // A janela só mostra a própria IDE; links abrem no navegador.
+    janela.webContents.setWindowOpenHandler(({ url }) => {
+        if (/^https?:/.test(url)) {
+            shell.openExternal(url);
+        }
+        return { action: 'deny' };
+    });
+    janela.webContents.on('will-navigate', (evento) => evento.preventDefault());
+
+    if (!app.isPackaged) {
+        janela.webContents.on('before-input-event', (_, tecla) => {
+            if (tecla.type === 'keyDown' && tecla.control && tecla.shift && tecla.key.toLowerCase() === 'i') {
+                janela.webContents.toggleDevTools();
+            }
+        });
+    }
+    janela.on('close', (evento) => {
+        if (!podeFechar) {
+            evento.preventDefault();
+            avisar('quer-fechar');
+        }
+    });
+}
+
+/** Acrescenta um projeto aos que estão na janela. */
+async function abrirProjeto(pasta) {
+    await phps.procurar();
+    const p = new ProjetoAberto(pasta, {
+        avisar, composer, phps,
+        quemUsa: (porta) => [...projetos.values()].find((o) => o.execucao.endereco?.endsWith(`:${porta}`))?.nome ?? null,
+    });
+    p.execucao.ligarRecarga(preferencias.recarga);
+    projetos.set(pasta, p);
+    atual = pasta;
+    p.iniciarTphp();
+    preferencias.lembrarPasta(pasta);
+    preferencias.abertas = [...projetos.keys()];
+    return { pasta, nome: p.nome };
+}
+
+async function escolherPasta(title) {
+    const { canceled, filePaths } = await dialog.showOpenDialog(janela, { title, properties: ['openDirectory', 'createDirectory'] });
+    return canceled ? null : filePaths[0];
+}
+
+function conferirPasta(pasta) {
+    if (!ehPasta(pasta)) {
+        throw new Error(`Pasta não encontrada: ${pasta}`);
+    }
+    return path.resolve(pasta);
+}
+
+function phpDaPagina(pasta) {
+    const php = phps.doProjeto(pasta);
+    if (!php) {
+        throw new Error('Escolha um PHP para o projeto, ao lado do botão Rodar.');
+    }
+    return php.caminho;
+}
+
+/** Muda os pacotes com o PHP do projeto, e o tphp relê as classes do vendor. */
+async function mudarPacotes(mudar, p = doProjeto()) {
+    if (!composer.mudanca) {
+        donoDoComposer = p.pasta;
+    }
+    try {
+        return await mudar(phpDaPagina(p.pasta), p.pasta);
+    } finally {
+        if (projetos.has(p.pasta)) {
+            await Promise.all([p.reiniciarTphp(), p.execucao.mudouVendor()]);
+        }
+    }
+}
+
+/** @param {string} pasta sem ela, vale o projeto em que a pessoa está */
+function doProjeto(pasta = atual) {
+    const p = projetos.get(pasta);
+    if (!p) {
+        throw new Error('Nenhuma pasta aberta.');
+    }
+    return p;
+}
+
+/** O projeto deste arquivo. Fora de todos, o atual, que recusa o caminho. */
+const donoDe = (caminho) => [...projetos.values()].find((p) => p.tem(caminho)) ?? doProjeto();
+const donoDoEndereco = (uri) => donoDe(fileURLToPath(uri));
+
+const acoes = {
+    inicio: () => {
+        // O próprio Electron recebe a pasta da IDE como argumento; ela não é o projeto.
+        const abrir = process.argv.slice(1).findLast((a) => path.isAbsolute(a) && path.resolve(a) !== RAIZ && ehPasta(a));
+        return { recentes: preferencias.recentes.filter(ehPasta), abrir: abrir ? [abrir] : preferencias.abertas.filter(ehPasta) };
+    },
+    /** Fecha os que estão na janela e abre este. @returns {Promise<?{ pasta: string, nome: string }>} null se a pessoa desistiu */
+    abrirPasta: async (pasta) => {
+        const escolhida = pasta ?? await escolherPasta('Abrir pasta do projeto');
+        if (escolhida === null) {
+            return null;
+        }
+        const nova = conferirPasta(escolhida);
+        if (composer.mudanca) {
+            throw new Error('O Composer está trabalhando neste projeto. Espere terminar.');
+        }
+        const antigos = [...projetos.values()];
+        projetos.clear();
+        await Promise.all(antigos.map((p) => p.fechar()));
+        return abrirProjeto(nova);
+    },
+    /** Junta mais um projeto aos que estão na janela. */
+    adicionarPasta: async (pasta) => {
+        const escolhida = pasta ?? await escolherPasta('Adicionar pasta à janela');
+        if (escolhida === null) {
+            return null;
+        }
+        const nova = conferirPasta(escolhida);
+        const igual = [...projetos.values()].find((p) => path.relative(p.pasta, nova) === '');
+        if (igual) {
+            return { pasta: igual.pasta, nome: igual.nome };
+        }
+        const volta = [...projetos.values()].find((p) => p.tem(nova) || !path.relative(nova, p.pasta).startsWith('..') && !path.isAbsolute(path.relative(nova, p.pasta)));
+        if (volta) {
+            throw new Error(`Uma dessas pastas está dentro da outra: ${path.basename(nova)} e ${volta.nome}. Abra só uma delas.`);
+        }
+        return abrirProjeto(nova);
+    },
+    /** Só sai da janela; nada é apagado. */
+    tirarProjeto: async (pasta) => {
+        const p = doProjeto(pasta);
+        if ((composer.mudanca || publicacao) && donoDoComposer === pasta) {
+            throw new Error('O Composer está trabalhando neste projeto. Espere terminar.');
+        }
+        projetos.delete(pasta);
+        preferencias.abertas = [...projetos.keys()];
+        if (atual === pasta) {
+            atual = null;
+        }
+        await p.fechar();
+    },
+    /** @param {?string} pasta o projeto em que a pessoa está agora */
+    usarProjeto: (pasta) => { atual = pasta; },
+    /** Os de todos os projetos da janela. */
+    todosOsArquivos: async () => {
+        const listas = await Promise.all([...projetos.values()].map(async (p) => {
+            const { arquivos, faltaram } = await p.arquivos.todos();
+            return { arquivos: arquivos.map((a) => ({ ...a, pasta: p.pasta })), faltaram };
+        }));
+        return { arquivos: listas.flatMap((l) => l.arquivos), faltaram: listas.some((l) => l.faltaram) };
+    },
+    /** Dentro dos arquivos de todos os projetos. @returns {Promise<?object>} null se já há uma busca mais nova */
+    procurarNoConteudo: async (pedido) => {
+        const vez = ++busca;
+        const desistiu = () => vez !== busca;
+        const listas = await Promise.all([...projetos.values()].map(async (p) => {
+            const { arquivos, ...resto } = await p.arquivos.procurar(pedido, desistiu);
+            return { ...resto, arquivos: arquivos.map((a) => ({ ...a, pasta: p.pasta })) };
+        }));
+        return desistiu() ? null : {
+            arquivos: listas.flatMap((l) => l.arquivos),
+            total: listas.reduce((soma, l) => soma + l.total, 0),
+            faltaram: listas.some((l) => l.faltaram),
+        };
+    },
+    editar: (acao) => ['cut', 'copy', 'paste'].includes(acao) && janela.webContents[acao](),
+    sobre: () => ({
+        ide: require('../package.json').version, tphp: require('tphp/package.json').version, electron: process.versions.electron,
+    }),
+    listar: (pasta) => donoDe(pasta).arquivos.listar(pasta),
+    ler: (arquivo) => donoDe(arquivo).arquivos.ler(arquivo),
+    gravar: (arquivo, texto) => {
+        const { execucao, arquivos } = donoDe(arquivo);
+        execucao.salvou(arquivo);
+        return arquivos.gravar(arquivo, texto);
+    },
+    criar: (caminho, ehPastaNova) => donoDe(caminho).arquivos.criar(caminho, ehPastaNova),
+    /**
+     * Manda para a Lixeira, depois de perguntar.
+     * @param {boolean} temSujos há mudanças não salvas no que será excluído
+     * @returns {Promise<?string[]>} o que saiu, ou null se a pessoa desistiu
+     */
+    excluir: async (caminho, temSujos) => {
+        const p = donoDe(caminho);
+        if (!fs.existsSync(caminho)) {
+            throw new Error(`Não existe mais: ${path.basename(caminho)}`);
+        }
+        const lista = p.arquivos.comOGerado(caminho);
+        const pasta = ehPasta(caminho);
+        const detalhes = [
+            pasta && 'Tudo que está na pasta vai junto.',
+            lista.length > 1 && `O ${path.basename(lista[0])}, gerado por ele, vai junto.`,
+            temSujos && 'As mudanças não salvas serão perdidas.',
+            'Dá para recuperar pela Lixeira.',
+        ];
+        const { response } = await dialog.showMessageBox(janela, {
+            type: 'warning',
+            message: `Excluir ${path.basename(caminho)}?`,
+            detail: detalhes.filter(Boolean).join('\n'),
+            buttons: ['Excluir', 'Cancelar'],
+            defaultId: 0,
+            cancelId: 1,
+            noLink: true,
+        });
+        if (response !== 0) {
+            return null;
+        }
+        for (const c of lista) {
+            await shell.trashItem(c).catch(() => {
+                throw new Error(`O Windows não deixou excluir ${path.basename(c)}. Veja se outro programa está usando.`);
+            });
+        }
+        if (pasta) {
+            await p.reiniciarTphp();
+        }
+        return lista;
+    },
+    renomear: async (caminho, nome) => {
+        const pasta = ehPasta(caminho);
+        const p = donoDe(caminho);
+        const trocas = p.arquivos.renomear(caminho, nome);
+        if (pasta) {
+            await p.reiniciarTphp();
+        }
+        return trocas;
+    },
+    classeNoCursor: (uri, posicao) => donoDoEndereco(uri).tphp.classeNoCursor(uri, posicao),
+    trocasDaClasse: (pedido) => {
+        const p = pedido.de ? donoDe(pedido.de) : donoDoEndereco(pedido.uri);
+        return p.tphp.trocasDaClasse(p.pasta, pedido);
+    },
+    mostrarNoExplorador: (caminho) => shell.showItemInFolder(donoDe(caminho).arquivos.dentro(caminho)),
+    explicar: (uri, posicao) => donoDoEndereco(uri).tphp.explicar(uri, posicao),
+    declaracao: (uri, posicao) => {
+        const p = donoDoEndereco(uri);
+        return p.tphp.declaracao(p.pasta, uri, posicao);
+    },
+    contarUsos: (uri) => donoDoEndereco(uri).tphp.contarUsos(uri),
+    referencias: (uri, posicao) => {
+        const p = donoDoEndereco(uri);
+        return p.tphp.referencias(p.pasta, uri, posicao);
+    },
+    completar: (uri, ...a) => donoDoEndereco(uri).tphp.completar(uri, ...a),
+    /** @returns {Promise<{ gerado?: string, erros?: object[], semPhp?: boolean, mensagem?: string }>} */
+    compilarArquivo: async (caminho) => {
+        const { pasta, arquivos, execucao } = donoDe(caminho);
+        arquivos.dentro(caminho);
+        if (!/\.tphp$/i.test(caminho)) {
+            throw new Error('Só arquivos .tphp são compilados.');
+        }
+        const php = phps.doTphp(pasta);
+        const r = php ? await compilar(php.caminho, pasta, false, { arquivo: caminho, saida: espelhoDe(pasta) }) : { semPhp: true };
+        if (r.semPhp) {
+            return { semPhp: true };
+        }
+        execucao.mostrarGerados(pasta, r.gerados);
+        return r.codigo === 0 ? { gerado: geradoDe(pasta, caminho) } : { erros: r.erros, mensagem: r.texto.trim() };
+    },
+    /**
+     * Compila o projeto, se ele tem .tphp, e roda um script do composer.json.
+     * @returns {Promise<{ erros?: object[], semPhp?: boolean, mensagem?: string }>}
+     */
+    rodarScript: async (caminho, nome, ignorarTipos = false) => {
+        const { pasta, arquivos, scripts } = donoDe(caminho);
+        arquivos.dentro(caminho);
+        if (path.basename(caminho).toLowerCase() !== 'composer.json') {
+            throw new Error('Os scripts ficam no composer.json.');
+        }
+        if (/\bphp-type\b/.test([lerComposer(path.dirname(caminho)).dados.scripts?.[nome]].flat().join('\n'))) {
+            scripts.rodar(phpDaPagina(pasta), path.dirname(caminho), nome); // ele precisa dos .tphp, que a cópia não tem
+            return {};
+        }
+        const r = await preparar(phps.doTphp(pasta)?.caminho, pasta, ignorarTipos);
+        if (r.semPhp) {
+            return { semPhp: true };
+        }
+        if (r.codigo !== 0) {
+            return { erros: r.erros, mensagem: r.texto.trim() };
+        }
+        scripts.rodar(phpDaPagina(pasta), path.join(r.onde, path.relative(pasta, path.dirname(caminho))), nome);
+        return {};
+    },
+    /** @returns {Promise<{ semPhp?: boolean, erros?: object[], mensagem?: string, pasta?: string }>} */
+    gerarDist: (qual) => {
+        const { pasta } = doProjeto(qual);
+        if (publicacao || composer.mudanca) {
+            throw new Error('Espere terminar o que está em andamento.');
+        }
+        return gerarDist(phps.doTphp(pasta)?.caminho, pasta);
+    },
+    pararScript: (nome, pasta) => doProjeto(pasta).scripts.parar(nome),
+    rodar: (opcoes = {}) => {
+        const { pasta, execucao } = doProjeto(opcoes.pasta);
+        const [doTphp, daPagina] = [phps.doTphp(pasta), phps.doProjeto(pasta)];
+        return doTphp ? execucao.rodar({ doTphp, daPagina }, pasta, opcoes) : { ok: false, semPhp: true };
+    },
+    parar: (pasta) => doProjeto(pasta).execucao.parar(),
+    recargaLigada: () => preferencias.recarga,
+    ligarRecarga: (ligada) => {
+        preferencias.recarga = ligada === true;
+        projetos.forEach((p) => p.execucao.ligarRecarga(preferencias.recarga));
+    },
+    abrirNoNavegador: (pasta) => doProjeto(pasta).execucao.abrirNavegador(),
+    phps: () => {
+        const { pasta } = doProjeto();
+        return { lista: preferencias.phps, atual: phps.doProjeto(pasta), temTphp: phps.doTphp(pasta) !== null };
+    },
+    /** Usa este PHP da lista no projeto aberto. */
+    usarPhp: async (caminho, qual) => {
+        const p = doProjeto(qual);
+        if (!preferencias.phps.some((p) => p.caminho === caminho)) {
+            throw new Error('Esta versão do PHP não está na lista.');
+        }
+        await Promise.all([p.execucao.parar(), p.tphp.parar()]);
+        preferencias.escolherPhp(p.pasta, caminho);
+        p.iniciarTphp();
+    },
+    /** O que a aba de Novo projeto oferece. */
+    opcoesDoNovo: async () => {
+        await phps.procurar();
+        const onde = [preferencias.pastaDosProjetos, preferencias.recentes[0] && path.dirname(preferencias.recentes[0])]
+            .find((p) => p && ehPasta(p)) ?? app.getPath('documents');
+        return {
+            onde,
+            phps: preferencias.phps,
+            php: phps.doProjeto('')?.caminho,
+            autor: preferencias.autor,
+            empresa: preferencias.empresa,
+            temGit: acharGit() !== null,
+            porta: await portaParaNovo(),
+        };
+    },
+    escolherOnde: async (atual, titulo = 'Onde criar o projeto?') => {
+        const { canceled, filePaths } = await dialog.showOpenDialog(janela, {
+            title: titulo, defaultPath: atual, properties: ['openDirectory', 'createDirectory'],
+        });
+        return canceled ? null : filePaths[0];
+    },
+    /** @returns {Promise<?{ pasta: string, abrir: ?string }>} null se foi cancelado */
+    criarProjeto: async (pedido) => {
+        if (criacao) {
+            throw new Error('Já há um projeto sendo criado.');
+        }
+        const php = preferencias.phps.find((p) => p.caminho === pedido.php);
+        if (!php) {
+            throw new Error('Escolha uma versão do PHP.');
+        }
+        if (!composer.mudanca) {
+            donoDoComposer = null;
+        }
+        criacao = criarProjeto(pedido, { composer, php, git: acharGit(), etapa: (texto) => avisar('etapa', texto) });
+        try {
+            const criado = await criacao;
+            if (criado) {
+                preferencias.pastaDosProjetos = pedido.onde;
+                preferencias.escolherPhp(criado.pasta, php.caminho);
+                preferencias.lembrarAutoria(pedido.autor, pedido.nome.split('/')[0]);
+            }
+            return criado;
+        } finally {
+            criacao = null;
+        }
+    },
+    temTipos: () => temTipos(doProjeto().pasta),
+    /** O que a aba de configurações mostra. */
+    lerProjeto: async (qual) => {
+        const { pasta } = doProjeto(qual);
+        return { ...await lerProjeto(pasta), phps: preferencias.phps, php: phps.doProjeto(pasta)?.caminho };
+    },
+    /** @returns {Promise<{ lockAntigo: boolean }>} */
+    gravarProjeto: async (mudancas, qual) => {
+        const { pasta } = doProjeto(qual);
+        if (publicacao || composer.mudanca) {
+            throw new Error('Espere terminar o que está em andamento.');
+        }
+        gravarProjeto(pasta, mudancas);
+        if (mudancas.nome === undefined || !fs.existsSync(path.join(pasta, 'composer.lock'))) {
+            return { lockAntigo: false };
+        }
+        donoDoComposer = pasta;
+        // O nome entra na conta que o Composer faz para saber se o composer.lock está em dia.
+        const emDia = await composer.mudar(phpDaPagina(pasta), pasta, ['update', '--lock', '--no-install']).catch(() => false);
+        return { lockAntigo: !emDia };
+    },
+    situacaoDoPacote: () => {
+        const { pasta } = doProjeto();
+        return publicador.situacao(pasta, preferencias.pastaDeZips ?? path.join(path.dirname(pasta), 'pacotes'));
+    },
+    publicarPacote: async (pedido) => {
+        const { pasta } = doProjeto();
+        const php = phps.doTphp(pasta);
+        if (!php) {
+            throw new Error('Para compilar, é preciso um PHP 8.1 ou mais novo. Baixe um ao lado do botão Rodar.');
+        }
+        if (publicacao || composer.mudanca) {
+            throw new Error('Espere terminar o que está em andamento.');
+        }
+        donoDoComposer = pasta;
+        publicacao = (async () => {
+            if (pedido.destino === 'zip' && composer.phar() === null) {
+                avisar('etapa', 'Baixando o Composer…');
+                await composer.baixar();
+            }
+            return publicador.publicar(php.caminho, phpDaPagina(pasta), pasta, pedido);
+        })();
+        try {
+            const resultado = await publicacao;
+            if (resultado.destino === 'zip') {
+                preferencias.pastaDeZips = pedido.pastaDeZips;
+            }
+            return resultado;
+        } finally {
+            publicacao = null;
+        }
+    },
+    pacotes: () => composer.pacotes(doProjeto().pasta),
+    novidadesDosPacotes: () => composer.novidades(phpDaPagina(doProjeto().pasta), doProjeto().pasta),
+    procurarPacotes: (texto) => composer.procurar(phpDaPagina(doProjeto().pasta), doProjeto().pasta, texto),
+    instalarPacotes: () => mudarPacotes((php, pasta) => composer.instalarTudo(php, pasta)),
+    adicionarPacote: (nome, dev) => mudarPacotes((php, pasta) => composer.adicionar(php, pasta, nome, dev)),
+    atualizarPacote: (nome, versao) => mudarPacotes((php, pasta) => composer.atualizar(php, pasta, nome, versao)),
+    removerPacote: (nome) => mudarPacotes((php, pasta) => composer.remover(php, pasta, nome)),
+    cancelarPacotes: () => composer.cancelar(),
+    /** @returns {Promise<{ semComposer?: boolean, cancelado?: boolean, achou?: string }>} */
+    comandoDoComposer: (caminho, nome) => {
+        const p = donoDe(caminho);
+        p.arquivos.dentro(caminho);
+        if (path.basename(caminho).toLowerCase() !== 'composer.json') {
+            throw new Error('Este comando precisa de um composer.json.');
+        }
+        if (composer.phar() === null) {
+            return { semComposer: true };
+        }
+        const rodar = (php) => composer.comando(php, path.dirname(caminho), nome);
+        if (COMANDOS[nome]?.muda) {
+            return mudarPacotes(rodar, p);
+        }
+        if (!composer.mudanca) {
+            donoDoComposer = p.pasta;
+        }
+        return rodar(phpDaPagina(p.pasta));
+    },
+    baixarComposer: () => composer.baixar(),
+    /** Versões do site oficial que ainda não estão nesta máquina. */
+    phpsParaBaixar: async () => {
+        const instaladas = new Set(preferencias.phps.map((p) => p.versao));
+        return (await versoes.disponiveis()).filter((v) => !instaladas.has(v.versao));
+    },
+    /** @returns {Promise<?string>} o PHP instalado, ou null se foi cancelado */
+    baixarPhp: async (versao) => {
+        const caminho = await versoes.baixar(versao, (porcentagem) => avisar('baixando', { versao, porcentagem }));
+        if (caminho) {
+            await phps.adicionar(caminho);
+        }
+        return caminho;
+    },
+    cancelarPhp: () => versoes.cancelar(),
+    /** @returns {Promise<?string>} o PHP acrescentado à lista */
+    adicionarPhp: async () => {
+        const { canceled, filePaths } = await dialog.showOpenDialog(janela, {
+            title: 'Onde está o PHP?',
+            filters: process.platform === 'win32' ? [{ name: 'php.exe', extensions: ['exe'] }] : [],
+            properties: ['openFile'],
+        });
+        if (canceled) {
+            return null;
+        }
+        await phps.adicionar(filePaths[0]);
+        return filePaths[0];
+    },
+    /** @returns {Promise<'salvar'|'descartar'|'cancelar'>} */
+    perguntarSalvar: async (nomes) => {
+        const { response } = await dialog.showMessageBox(janela, {
+            type: 'warning',
+            message: nomes.length === 1 ? `Salvar as mudanças em ${nomes[0]}?` : `Salvar as mudanças em ${nomes.length} arquivos?`,
+            detail: nomes.length === 1 ? 'Sem salvar, elas serão perdidas.' : nomes.join('\n'),
+            buttons: ['Salvar', 'Não salvar', 'Cancelar'],
+            defaultId: 0,
+            cancelId: 2,
+            noLink: true,
+        });
+        return ['salvar', 'descartar', 'cancelar'][response];
+    },
+    escurecerBotoes: (escuro) => janela.setTitleBarOverlay(escuro ? BOTOES_ESCUROS : BOTOES),
+    fechar: async () => {
+        composer.cancelar();
+        await criacao?.catch(() => {}); // apaga o que ficou pela metade
+        await publicacao?.catch(() => {});
+        podeFechar = true;
+        janela.close();
+    },
+};
+for (const [nome, acao] of Object.entries(acoes)) {
+    ipcMain.handle(nome, async (_, ...argumentos) => {
+        // O Electron acrescenta texto técnico aos erros; assim a tela recebe só a mensagem.
+        try {
+            return { valor: await acao(...argumentos) };
+        } catch (e) {
+            return { erro: e.message };
+        }
+    });
+}
+ipcMain.on('documento', (_, metodo, params) => {
+    const caminho = fileURLToPath(params.textDocument.uri);
+    [...projetos.values()].find((p) => p.tem(caminho))?.tphp.documento(metodo, params); // o projeto pode ter saído da janela
+});
+
+/** A primeira porta livre que nenhum projeto conhecido usa. */
+async function portaParaNovo() {
+    const usadas = new Set([...projetos.keys(), ...preferencias.recentes].map(portaDe));
+    let porta = 8000;
+    while (usadas.has(porta) || await responde(porta)) {
+        porta++;
+    }
+    return porta;
+}
+
+function ehPasta(caminho) {
+    return fs.statSync(caminho, { throwIfNoEntry: false })?.isDirectory() ?? false;
+}

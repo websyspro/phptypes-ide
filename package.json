@@ -1,0 +1,28 @@
+{
+  "name": "phptypes-ide",
+  "productName": "PHPTypes",
+  "version": "0.1.0",
+  "description": "IDE para PHP com tipos.",
+  "license": "MIT",
+  "private": true,
+  "main": "principal/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "electron testes/ide.js",
+    "test:baixar": "electron testes/baixar.js",
+    "test:composer": "electron testes/composer.js",
+    "test:publicar": "electron testes/publicar.js",
+    "test:novo": "electron testes/novo.js",
+    "test:recarga": "electron testes/recarga.js",
+    "test:scripts": "electron testes/scripts.js",
+    "test:varios": "electron testes/varios.js",
+    "test:dicas": "electron testes/dicas.js"
+  },
+  "dependencies": {
+    "monaco-editor": "^0.52.2",
+    "tphp": "file:../typescript_php"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2"
+  }
+}

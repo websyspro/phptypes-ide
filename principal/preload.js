@@ -1,0 +1,29 @@
+'use strict';
+
+const { contextBridge, ipcRenderer } = require('electron');
+
+const ACOES = [
+    'inicio', 'abrirPasta', 'adicionarPasta', 'tirarProjeto', 'usarProjeto', 'todosOsArquivos', 'procurarNoConteudo', 'editar', 'sobre', 'listar', 'ler', 'gravar', 'criar', 'excluir', 'renomear', 'trocasDaClasse', 'classeNoCursor', 'mostrarNoExplorador', 'completar', 'explicar', 'declaracao', 'contarUsos', 'referencias', 'compilarArquivo', 'gerarDist', 'rodarScript', 'pararScript', 'rodar', 'parar', 'recargaLigada', 'ligarRecarga', 'abrirNoNavegador',
+    'phps', 'usarPhp', 'adicionarPhp', 'phpsParaBaixar', 'baixarPhp', 'cancelarPhp', 'opcoesDoNovo', 'escolherOnde', 'criarProjeto', 'temTipos', 'lerProjeto', 'gravarProjeto', 'pacotes', 'situacaoDoPacote', 'publicarPacote', 'novidadesDosPacotes',
+    'procurarPacotes', 'instalarPacotes', 'adicionarPacote', 'atualizarPacote', 'removerPacote', 'cancelarPacotes', 'comandoDoComposer', 'baixarComposer', 'perguntarSalvar', 'escurecerBotoes', 'fechar',
+];
+const AVISOS = ['mudou-no-disco', 'diagnosticos', 'tphp-caiu', 'saida', 'servidor', 'scripts', 'baixando', 'etapa', 'quer-fechar'];
+
+const ponte = {
+    documento: (metodo, params) => ipcRenderer.send('documento', metodo, params),
+    ao: (aviso, funcao) => {
+        if (AVISOS.includes(aviso)) {
+            ipcRenderer.on(aviso, (_, dados) => funcao(dados));
+        }
+    },
+};
+for (const acao of ACOES) {
+    ponte[acao] = async (...argumentos) => {
+        const { valor, erro } = await ipcRenderer.invoke(acao, ...argumentos);
+        if (erro !== undefined) {
+            throw new Error(erro);
+        }
+        return valor;
+    };
+}
+contextBridge.exposeInMainWorld('ponte', ponte);

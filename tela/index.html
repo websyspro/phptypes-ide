@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; connect-src 'self'; worker-src 'self' blob:">
+<title>PHPTypes</title>
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<header id="barra">
+  <i class="marca" aria-hidden="true">T</i>
+  <nav id="menus" role="menubar" aria-label="Menus"></nav>
+  <div id="meio">
+    <div id="caixa" hidden>
+      <span data-icone="lupa"></span>
+      <input id="pesquisa" role="combobox" aria-controls="encontrados" aria-expanded="false" aria-autocomplete="list" aria-label="Pesquisar arquivos" spellcheck="false" autocomplete="off">
+      <kbd>Ctrl+P</kbd>
+      <div id="encontrados" role="listbox" hidden></div>
+    </div>
+  </div>
+  <button id="abrir-composer" class="botao" title="Pacotes do Composer" aria-pressed="false" hidden><span data-icone="pacote"></span>Composer</button>
+  <div id="php">
+    <button id="versao" class="botao" title="Versão do PHP deste projeto" aria-haspopup="true" aria-expanded="false" hidden></button>
+    <div id="versoes" hidden>
+      <div id="instaladas" role="menu"></div>
+      <button id="baixar-php">Baixar outra versão…</button>
+      <div id="disponiveis" hidden></div>
+      <button id="adicionar-php">Usar um PHP que já tenho…</button>
+    </div>
+  </div>
+  <button id="rodar" class="botao" title="Compilar e rodar (F5)" aria-label="Compilar e rodar" disabled>
+    <span data-icone="rodar"></span><span data-icone="parar"></span>
+  </button>
+</header>
+
+<div id="menu" role="menu" hidden></div>
+<div id="submenu" role="menu" hidden></div>
+
+<main id="inicio">
+  <div id="boas-vindas">
+    <h1><i class="marca" aria-hidden="true">T</i>PHPTypes</h1>
+    <p>PHP com tipos, servidor, pacotes e versões no mesmo lugar.</p>
+    <div id="comecar">
+      <button id="novo-inicio" class="cartao"><span data-icone="mais"></span><b>Novo projeto</b><small>PHP Types ou PHP Padrão</small></button>
+      <button id="abrir-inicio" class="cartao"><span data-icone="pastaAberta"></span><b>Abrir pasta</b><small>Um projeto que já existe</small></button>
+    </div>
+    <section id="recentes" hidden><h2>Recentes</h2><ul></ul></section>
+  </div>
+</main>
+
+<main id="trabalho" hidden>
+  <nav id="ferramentas" aria-label="Ferramentas">
+    <button data-ferramenta="arquivos" title="Arquivos (Ctrl+Shift+E)" aria-label="Arquivos" aria-pressed="true"><span data-icone="arquivos"></span></button>
+    <button data-ferramenta="conteudo" title="Pesquisar nos arquivos (Ctrl+Shift+F)" aria-label="Pesquisar nos arquivos" aria-pressed="false"><span data-icone="lupa"></span></button>
+  </nav>
+  <aside id="lateral">
+   <section id="arquivos">
+    <div class="titulo">
+      <span>Arquivos</span>
+      <button id="novo-arquivo" class="icone" title="Novo arquivo (Ctrl+N)" aria-label="Novo arquivo"><span data-icone="novoArquivo"></span></button>
+      <button id="nova-pasta" class="icone" title="Nova pasta" aria-label="Nova pasta"><span data-icone="novaPasta"></span></button>
+      <button id="adicionar-pasta" class="icone" title="Adicionar pasta à janela" aria-label="Adicionar pasta à janela"><span data-icone="mais"></span></button>
+    </div>
+    <div id="arvore" role="tree" aria-label="Arquivos do projeto"></div>
+   </section>
+   <section id="conteudo" hidden>
+    <div class="titulo"><span>Pesquisar</span></div>
+    <div class="linha-da-busca">
+    <button id="conteudo-abrir-troca" class="icone" title="Substituir (Ctrl+Shift+H)" aria-label="Substituir" aria-expanded="false"><span data-icone="lado"></span></button>
+    <div class="campo-da-busca">
+      <input id="conteudo-texto" placeholder="Texto nos arquivos" aria-label="Pesquisar dentro dos arquivos" spellcheck="false" autocomplete="off">
+      <button id="conteudo-maiusculas" title="Diferenciar maiúsculas" aria-label="Diferenciar maiúsculas" aria-pressed="false">Aa</button>
+      <button id="conteudo-palavra" title="Só a palavra inteira" aria-label="Só a palavra inteira" aria-pressed="false">ab</button>
+    </div>
+    </div>
+    <div id="conteudo-troca" class="linha-da-busca" hidden>
+    <div class="campo-da-busca">
+      <input id="conteudo-novo" placeholder="Trocar por" aria-label="Trocar por" spellcheck="false" autocomplete="off">
+      <button id="conteudo-tudo" title="Substituir tudo" aria-label="Substituir tudo" disabled><span data-icone="trocar"></span></button>
+    </div>
+    </div>
+    <p id="conteudo-resumo" role="status"></p>
+    <div id="conteudo-achados"></div>
+   </section>
+  </aside>
+  <div id="divisor"></div>
+  <section id="centro">
+    <div id="abas" role="tablist"></div>
+    <div id="area">
+      <div id="editor"></div>
+      <div id="vazio">
+        <dl>
+          <dt>Compilar e rodar</dt><dd><kbd>F5</kbd></dd>
+          <dt>Ir para arquivo</dt><dd><kbd>Ctrl</kbd><kbd>P</kbd></dd>
+          <dt>Novo arquivo</dt><dd><kbd>Ctrl</kbd><kbd>N</kbd></dd>
+          <dt>Salvar</dt><dd><kbd>Ctrl</kbd><kbd>S</kbd></dd>
+          <dt>Mostrar ou esconder o painel</dt><dd><kbd>Ctrl</kbd><kbd>J</kbd></dd>
+        </dl>
+      </div>
+      <section id="composer" aria-label="Pacotes do Composer" hidden>
+        <form id="procura">
+          <input id="busca" type="search" placeholder="Procurar pacotes, como monolog" aria-label="Procurar pacotes" spellcheck="false" autocomplete="off">
+          <label><input id="so-dev" type="checkbox"> Só para desenvolvimento</label>
+          <button type="button" id="abrir-publicar" class="botao"><span data-icone="publicar"></span>Publicar…</button>
+        </form>
+        <div id="andamento" role="status" hidden><span></span><button class="botao">Cancelar</button></div>
+        <div id="achados"></div>
+        <div id="pacotes"></div>
+      </section>
+      <section id="ficha" aria-labelledby="ficha-titulo" hidden>
+        <form>
+          <h1 id="ficha-titulo"></h1>
+          <fieldset>
+            <span class="rotulo" id="ficha-r1">Projeto</span>
+            <div class="opcoes" role="radiogroup" aria-labelledby="ficha-r1" data-so="novo">
+              <label><input type="radio" name="tipo" value="types">PHP Types<small>Arquivos .tphp, com tipos conferidos e hot reload</small></label>
+              <label><input type="radio" name="tipo" value="php">PHP Padrão<small>Arquivos .php, com hot reload</small></label>
+            </div>
+            <span id="ficha-tipo" data-so="editar"></span>
+            <label for="ficha-onde" data-so="novo">Pasta</label>
+            <div data-so="novo">
+              <div class="junto"><input id="ficha-onde" name="onde" required spellcheck="false"><button type="button" id="ficha-escolher" class="botao">Escolher…</button></div>
+              <small id="ficha-pasta"></small>
+            </div>
+
+            <h2>Composer</h2>
+            <label for="ficha-nome">Nome</label>
+            <input id="ficha-nome" name="nome" maxlength="120" placeholder="empresa/minha-loja" spellcheck="false" autocomplete="off">
+            <label for="ficha-descricao">Descrição</label>
+            <input id="ficha-descricao" name="descricao" maxlength="200" placeholder="O que ele faz, em uma frase" autocomplete="off">
+            <span class="rotulo" id="ficha-r2">Tipo</span>
+            <div class="opcoes" role="radiogroup" aria-labelledby="ficha-r2">
+              <label><input type="radio" name="tipoComposer" value="project">Project<small>Site ou sistema, que roda sozinho</small></label>
+              <label><input type="radio" name="tipoComposer" value="library">Library<small>Pacote, que outros projetos instalam</small></label>
+            </div>
+            <label for="ficha-namespace">Namespace</label>
+            <div>
+              <input id="ficha-namespace" name="namespace" placeholder="Empresa\MinhaLoja" spellcheck="false" autocomplete="off">
+              <small data-so="editar">Não muda por aqui, porque está escrito em todas as classes.</small>
+            </div>
+            <label for="ficha-autor">Autor</label>
+            <input id="ficha-autor" name="autor" maxlength="160" placeholder="Nome &lt;email@exemplo.com&gt;, opcional" spellcheck="false" autocomplete="off">
+            <label for="ficha-licenca">Licença</label>
+            <select id="ficha-licenca" name="licenca"></select>
+
+            <h2>Servidor</h2>
+            <span class="rotulo" id="ficha-r3" data-alvo>Aplicação</span>
+            <div class="opcoes" role="radiogroup" aria-labelledby="ficha-r3" data-alvo>
+              <label><input type="radio" name="alvo" value="ui">UI<small>O F5 abre o navegador, que se atualiza ao salvar</small></label>
+              <label><input type="radio" name="alvo" value="api">API<small>Sem navegador: tudo aparece na aba Saída</small></label>
+            </div>
+            <label for="ficha-php">PHP</label>
+            <select id="ficha-php" name="php"></select>
+            <label for="ficha-porta">Porta</label>
+            <input id="ficha-porta" name="porta" type="number" min="1" max="65535" required>
+
+            <h2 data-so="novo">Git</h2>
+            <label for="ficha-repositorio" data-so="novo">Repositório</label>
+            <div data-so="novo">
+              <input id="ficha-repositorio" name="repositorio" placeholder="https://github.com/empresa/minha-loja.git, opcional" spellcheck="false" autocomplete="off">
+              <small id="ficha-git"></small>
+            </div>
+          </fieldset>
+          <footer>
+            <p id="ficha-aviso" role="status"></p>
+            <button type="button" id="ficha-cancelar" class="botao">Cancelar</button>
+            <button id="ficha-enviar" class="botao principal"></button>
+          </footer>
+        </form>
+      </section>
+    </div>
+    <div id="divisor-painel"></div>
+    <section id="painel">
+      <div class="titulo" role="tablist">
+        <button data-painel="problemas" role="tab" aria-selected="true">Problemas <b id="total">0</b></button>
+        <button data-painel="saida" role="tab" aria-selected="false">Saída</button>
+        <select id="saida-de" aria-label="Projeto da Saída" hidden></select>
+        <button id="recolher" class="icone" title="Esconder o painel (Ctrl+J)" aria-label="Esconder ou mostrar o painel" aria-expanded="true"><span data-icone="baixo"></span></button>
+      </div>
+      <div id="problemas"></div>
+      <pre id="saida" hidden></pre>
+    </section>
+  </section>
+</main>
+
+<footer id="rodape"><button id="resumo" hidden></button><button id="endereco" title="Abrir no navegador" hidden></button><span id="rodando"></span><span class="espaco"></span><span id="posicao"></span><span id="linguagem"></span></footer>
+<dialog id="publicar" class="dialogo" aria-labelledby="pub-titulo">
+  <form>
+    <h2 id="pub-titulo">Publicar pacote</h2>
+    <fieldset>
+      <label for="pub-nome">Nome</label>
+      <input id="pub-nome" required placeholder="empresa/pacote" spellcheck="false" autocomplete="off">
+      <label for="pub-descricao">Descrição</label>
+      <input id="pub-descricao" required maxlength="200" placeholder="O que o pacote faz, em uma frase" autocomplete="off">
+      <label for="pub-versao">Versão</label>
+      <div class="junto"><input id="pub-versao" required spellcheck="false" autocomplete="off"><small id="pub-ultima"></small></div>
+      <span class="rotulo" id="pub-rotulo">Para onde</span>
+      <div id="pub-destinos" class="opcoes" role="radiogroup" aria-labelledby="pub-rotulo">
+        <label><input type="radio" name="destino" value="packagist">Packagist<small>Para todos, pelo GitHub</small></label>
+        <label><input type="radio" name="destino" value="zip">Pasta de pacotes<small>Só para você, sem Git</small></label>
+      </div>
+      <label for="pub-repositorio" class="rotulo" data-destino="packagist">Repositório</label>
+      <div data-destino="packagist">
+        <input id="pub-repositorio" placeholder="https://github.com/empresa/pacote" spellcheck="false" autocomplete="off">
+        <small id="pub-origem"></small>
+        <details id="pub-mudancas"><summary></summary><ul></ul></details>
+      </div>
+      <label for="pub-pasta" data-destino="zip">Pasta</label>
+      <div class="junto" data-destino="zip"><input id="pub-pasta" spellcheck="false"><button type="button" id="pub-escolher" class="botao">Escolher…</button></div>
+    </fieldset>
+    <p id="pub-aviso" class="dialogo-aviso" role="status"></p>
+    <footer>
+      <button type="button" id="pub-cancelar" class="botao">Cancelar</button>
+      <button id="pub-enviar" class="botao principal">Compilar e publicar</button>
+    </footer>
+  </form>
+</dialog>
+<div id="recados" role="status" aria-live="polite"></div>
+<script src="/monaco/vs/loader.js"></script>
+<script src="icones.js"></script>
+<script src="app.js"></script>
+<script src="projetos.js"></script>
+<script src="conteudo.js"></script>
+<script src="composer.js"></script>
+<script src="novo.js"></script>
+<script src="publicar.js"></script>
+<script src="pesquisa.js"></script>
+<script src="dicas.js"></script>
+<script src="menu.js"></script>
+</body>
+</html>
