@@ -16,6 +16,10 @@ node node_modules/electron/install.js
 
 O PHP pode ser baixado pela própria IDE.
 
+## Montar o .exe
+
+`npm run exe` cria o instalador do Windows em `instalador/`. A versão é a do `package.json`.
+
 ## Usar
 
 Dê dois cliques em `PHPTypes.cmd`. Para conhecer, abra a pasta `exemplo` e aperte F5.

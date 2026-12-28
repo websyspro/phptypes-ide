@@ -8,6 +8,7 @@
   "main": "principal/main.js",
   "scripts": {
     "start": "electron .",
+    "exe": "node montar/exe.js",
     "test": "electron testes/ide.js",
     "test:baixar": "electron testes/baixar.js",
     "test:composer": "electron testes/composer.js",
