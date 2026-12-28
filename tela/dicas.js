@@ -1,5 +1,5 @@
 'use strict';
-/* global ponte, $, monaco, editor, abertos, tentar, nomeDe, paraIntervalo, abrirArquivo, abrirMenuEm, ehDaCopia, ehTphp, projeto */
+/* global ponte, $, monaco, editor, abertos, tentar, nomeDe, paraIntervalo, abrirArquivo, abrirMenuEm, ehDaCopia, temServidor, LINGUAS_TS, DO_PROJETO, ehArquivoTs, projeto */
 
 const MAXIMO_NO_MENU = 200;
 const LINHAS_DA_PREVIA = 8;
@@ -12,7 +12,7 @@ function ligarDicas(php) {
     // O mesmo PHP, só que sem precisar do "<?php" no começo.
     monaco.languages.register({ id: 'assinatura', extensions: ['.assinatura'] });
     monaco.languages.setMonarchTokensProvider('assinatura', { ...php.language, start: 'phpRoot' });
-    monaco.languages.registerHoverProvider(['tphp', 'php'], {
+    monaco.languages.registerHoverProvider(['tphp', 'php', ...LINGUAS_TS], {
         provideHover: async (modelo, posicao) => {
             const dica = await ponte.explicar(modelo.uri.toString(), paraPosicao(posicao));
             return dica && {
@@ -26,11 +26,11 @@ function ligarDicas(php) {
     const mudou = new monaco.Emitter();
     refazerReferencias = () => mudou.fire();
     const abrir = editor.addCommand(0, (_, uri, posicao) => tentar(() => mostrarReferencias(uri, posicao)));
-    monaco.languages.registerCodeLensProvider(['tphp', 'php'], {
+    monaco.languages.registerCodeLensProvider(['tphp', 'php', ...LINGUAS_TS], {
         onDidChange: mudou.event,
         provideCodeLenses: async (modelo, cancelado) => {
             const aberto = [...abertos.values()].find((a) => a.modelo === modelo);
-            if (!aberto || !ehTphp(aberto) || ehDaCopia(aberto.caminho)) {
+            if (!aberto || !temServidor(aberto) || ehDaCopia(aberto.caminho)) {
                 return { lenses: [], dispose() {} };
             }
             const uri = modelo.uri.toString();
@@ -60,7 +60,7 @@ function copiaDe(caminho, texto) {
     const uri = monaco.Uri.file(`${caminho}.assinatura`).with({ scheme: 'declaracao' });
     if (copia?.uri.toString() !== uri.toString()) {
         copia?.dispose();
-        copia = monaco.editor.createModel(texto, 'assinatura', uri);
+        copia = monaco.editor.createModel(texto, ehArquivoTs(caminho) ? DO_PROJETO.typescript : 'assinatura', uri);
     } else if (copia.getValue() !== texto) {
         copia.setValue(texto);
     }
@@ -79,7 +79,7 @@ function linkPara(caminho, texto, nome) {
 
 /** Ctrl + mouse em cima de um nome: vira um link para onde ele é declarado. O F12 também vai. */
 function ligarDeclaracoes() {
-    monaco.languages.registerDefinitionProvider(['tphp', 'php'], {
+    monaco.languages.registerDefinitionProvider(['tphp', 'php', ...LINGUAS_TS], {
         provideDefinition: async (modelo, posicao, cancelado) => {
             const achada = await ponte.declaracao(modelo.uri.toString(), paraPosicao(posicao));
             if (!achada) {

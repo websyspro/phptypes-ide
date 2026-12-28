@@ -1,5 +1,5 @@
 'use strict';
-/* global ponte, $, criar, tentar, recado, icone, abertos, ativo, editor, selecionada:writable, expandidas, errosDoF5:writable, dentroDe, nomeDe, pastaDe, estaSujo, ehTphp,
+/* global ponte, $, criar, tentar, recado, icone, abertos, ativo, editor, selecionada:writable, expandidas, errosDoF5:writable, dentroDe, nomeDe, pastaDe, estaSujo, temServidor,
    avisarAbertura, ativar, descartar, resolverSujos, desenharArvore, desenharAbas, mostrarProblemas, mostrarPainel, mostrarPhp, rodar, comandoRodando,
    ficha, fichaNaFrente, podeFecharFicha, tirarFicha, mostrarFicha, site, podeFecharSite, tirarSite, tirarNavegador, pacote, podeFecharPacote, tirarPacote, fecharComposer, nomearPacotes, abaNaFrente, atualizarPainel, refazerBusca, atualizarGit, atualizarDocker, atualizarRotas */
 
@@ -168,7 +168,7 @@ function mostrarProjeto() {
 
 /** O tphp do projeto é novo, e precisa saber dos arquivos abertos. */
 function reabrirNoTphp(p) {
-    [...abertos.values()].filter((a) => ehTphp(a) && dentroDe(a.caminho, p.pasta)).forEach(avisarAbertura);
+    [...abertos.values()].filter((a) => temServidor(a) && dentroDe(a.caminho, p.pasta)).forEach(avisarAbertura);
 }
 
 /** Troca só os erros deste projeto. */

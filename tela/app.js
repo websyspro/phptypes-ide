@@ -2,7 +2,7 @@
 /* global abrirBancos, abasDosBancos, ligarBancos, salvarSql, abrirRotas, abaDasRotas, mostrarRotas, fecharRotas, ligarRotas, salvarRotas, abrirDocker, abaDoDocker, mostrarDocker, fecharDocker, ligarDocker, abrirGit, atualizarGit, ligarGit, mudanca, mostrarMudanca, fecharMudanca, nomeDaMudanca, noEditor, itensDoArquivo, itensDoCaminho, menuDaAba, menuDoEditor, icone, selo, ponte, monaco, require, abrirComposer, ligarComposer, abrirNovo, ligarNovo,
    abrirPesquisa, ligarPesquisa, ligarMenus, salvarTudo, menuAberto, ligarPublicar, abrirMenuEm, ficha, criando, nomeDaFicha, fichaNaFrente, mostrarFicha, podeFecharFicha, fecharFicha, pacote, pacoteNaFrente, nomeDoPacote, mostrarPacote, podeFecharPacote, fecharPacote, site, siteMudou, siteNaFrente, nomeDoSite, mostrarSite, podeFecharSite, fecharSite, ligarSite, ligarNavegador, medirNavegador, ligarWeb, acompanharWeb, mudouWeb,
    mudancasDaFicha, atualizarFicha, abaDosPacotes, nomeDosPacotes, trabalhar, fecharComposer, projetos, projeto, usarProjeto, donoDe, variosProjetos, mostrarServidores, mostrarSaida, guardarErros,
-   reabrirNoTphp, tirarProjeto, noProjeto, mostrarEscolhaDaSaida, abrirPasta, comecar, ligarProjetos, ligarConteudo, abrirConteudo, mostrarFerramenta, desenharFerramentas, refazerBusca, abrirConfiguracoes, ligarDicas, refazerReferencias */
+   DO_PROJETO, nomeDaLinguagem, ehTs, ehArquivoTs, ligarTypescript, trocarNomeDoTs, receberErrosDoProjeto, reabrirNoTphp, tirarProjeto, noProjeto, mostrarEscolhaDaSaida, abrirPasta, comecar, ligarProjetos, ligarConteudo, abrirConteudo, mostrarFerramenta, desenharFerramentas, refazerBusca, abrirConfiguracoes, ligarDicas, refazerReferencias */
 
 const $ = (id) => document.getElementById(id);
 const LINGUAGENS = {
@@ -27,6 +27,8 @@ const juntar = (pasta, nome) => pasta.replace(/[\\/]$/, '') + (pasta.includes('\
 const estaSujo = (a) => a.modelo.getAlternativeVersionId() !== a.salvo;
 /** O servidor do tphp conhece este arquivo? Num projeto PHP Padrão, sem as regras dos tipos. */
 const ehTphp = (a) => ['tphp', 'php'].includes(a.modelo.getLanguageId());
+/** Um servidor acompanha o que é digitado nele? */
+const temServidor = (a) => ehTphp(a) || ehTs(a);
 
 /** Fica na cópia que o F5 roda: a IDE escreve por cima a cada mudança. */
 const ehDaCopia = (caminho) => /[\\/]\.phptypes[\\/]/.test(caminho);
@@ -200,7 +202,7 @@ async function rodarScript(caminho, nome, ignorarTipos = false) {
         return semPhp();
     }
     const p = donoDe(caminho);
-    guardarErros(p.pasta, erros);
+    p.node || guardarErros(p.pasta, erros);
     mostrarProblemas();
     erros.length > 0 ? mostrarPainel('problemas') : mostrarSaida(p);
     if (mensagem === undefined) {
@@ -278,6 +280,9 @@ function renomear({ caminho, nome, pasta }) {
 async function trocarNome(caminho, novo, ehPasta = false) {
     const para = juntar(pastaDe(caminho), novo);
     const ehPhp = (c) => /\.t?php$/i.test(c);
+    if (!ehPasta && donoDe(caminho).node && ehArquivoTs(caminho) && ehArquivoTs(para)) {
+        return trocarNomeDoTs(caminho, para);
+    }
     let classe = { textos: [] };
     if (!ehPasta && ehPhp(caminho) && ehPhp(para)) {
         const pedido = { de: caminho, para };
@@ -388,7 +393,7 @@ async function seguirNomes(trocas, ehPasta) {
     errosDoF5 = errosDoF5.map((e) => ({ ...e, arquivo: novoDe(e.arquivo) }));
     if (ehPasta) {
         const p = donoDe(trocas[0].para);
-        [...abertos].filter(([c, a]) => novoDe(c) === c && ehTphp(a) && dentroDe(c, p.pasta)).forEach(([, a]) => avisarAbertura(a)); // o tphp é novo
+        [...abertos].filter(([c, a]) => novoDe(c) === c && temServidor(a) && dentroDe(c, p.pasta)).forEach(([, a]) => avisarAbertura(a)); // o tphp é novo
     }
     const noComposer = !$('composer').hidden;
     for (const { c, texto } of movidos) {
@@ -518,6 +523,9 @@ async function abrirArquivo(caminho, linha, coluna = 1) {
 /** Um .html com PHP dentro é tratado como um .php. */
 function linguagemDe(caminho, texto) {
     const linguagem = LINGUAGENS[nomeDe(caminho).split('.').pop().toLowerCase()] ?? 'plaintext';
+    if (DO_PROJETO[linguagem] && donoDe(caminho)?.node) {
+        return DO_PROJETO[linguagem];
+    }
     return linguagem === 'html' && /<\?(php\b|=)/i.test(texto) ? 'php' : linguagem;
 }
 
@@ -527,26 +535,26 @@ function acertarLinguagem(aberto) {
     if (modelo.isDisposed() || modelo.getLanguageId() === linguagemDe(caminho, modelo.getValue())) {
         return;
     }
-    if (ehTphp(aberto)) {
+    if (temServidor(aberto)) {
         ponte.documento('didClose', { textDocument: { uri: modelo.uri.toString() } });
         monaco.editor.setModelMarkers(modelo, 'tphp', []);
     }
     monaco.editor.setModelLanguage(modelo, linguagemDe(caminho, modelo.getValue()));
-    ehTphp(aberto) && avisarAbertura(aberto);
+    temServidor(aberto) && avisarAbertura(aberto);
     if (caminho === ativo) {
-        $('linguagem').textContent = modelo.getLanguageId();
+        $('linguagem').textContent = nomeDaLinguagem(modelo.getLanguageId());
     }
 }
 
 function novoAberto(caminho, texto) {
     const modelo = monaco.editor.createModel(texto, linguagemDe(caminho, texto), monaco.Uri.file(caminho));
     const aberto = { caminho, nome: nomeDe(caminho), modelo, salvo: modelo.getAlternativeVersionId(), disco: modelo.getValue(), versao: 1, visao: null };
-    if (ehTphp(aberto)) {
+    if (temServidor(aberto)) {
         avisarAbertura(aberto);
     }
     acompanharWeb(aberto);
     modelo.onDidChangeContent(() => {
-        if (ehTphp(aberto)) {
+        if (temServidor(aberto)) {
             ponte.documento('didChange', {
                 textDocument: { uri: modelo.uri.toString(), version: ++aberto.versao },
                 contentChanges: [{ text: modelo.getValue() }],
@@ -580,7 +588,7 @@ function ativar(caminho) {
         editor.restoreViewState(aberto.visao);
     }
     $('vazio').hidden = Boolean(aberto);
-    $('linguagem').textContent = aberto?.modelo.getLanguageId() ?? '';
+    $('linguagem').textContent = nomeDaLinguagem(aberto?.modelo.getLanguageId());
     mostrarPosicao();
     desenharAbas();
     document.querySelector('.aba.ativa')?.scrollIntoView({ inline: 'nearest' });
@@ -684,7 +692,7 @@ async function fecharArquivo(caminho) {
 function descartar(caminho) {
     const aberto = abertos.get(caminho);
     abertos.delete(caminho);
-    if (ehTphp(aberto)) {
+    if (temServidor(aberto)) {
         ponte.documento('didClose', { textDocument: { uri: aberto.modelo.uri.toString() } });
     }
     aberto.modelo.dispose();
@@ -869,7 +877,7 @@ async function rodar(ignorarTipos = false, p = projeto) {
         }
         const r = await ponte.rodar({ pasta: p.pasta, ativo, ignorarTipos });
         const erros = r.erros ?? [];
-        guardarErros(p.pasta, erros);
+        p.node || guardarErros(p.pasta, erros); // os do TypeScript não dependem do F5
         mostrarProblemas();
         if (r.semPhp) {
             semPhp();
@@ -1061,7 +1069,7 @@ function colorirPhp({ tokenizer, phpKeywords }) {
     ];
 }
 
-function prepararEditor(php, html, ...modos) {
+function prepararEditor(php, html, basico, basicoJs, ...modos) {
     colorirPhp(php.language);
     monaco.languages.register({ id: 'tphp', extensions: ['.tphp'] });
     monaco.languages.setMonarchTokensProvider('tphp', php.language);
@@ -1164,6 +1172,7 @@ function prepararEditor(php, html, ...modos) {
     // O Monaco fica com o Shift+F10, e o evento de cima não chega a acontecer.
     editor.addCommand(monaco.KeyMod.Shift | monaco.KeyCode.F10, () => tentar(() => menuDoEditor(new MouseEvent('contextmenu'))));
     editor.onDidChangeCursorPosition(mostrarPosicao);
+    ligarTypescript({ typescript: basico, javascript: basicoJs });
     ligarDicas(php);
     ligarWeb(php, html, modos);
     aplicarMedidas();
@@ -1291,7 +1300,8 @@ function ligarTela() {
 
     ponte.ao('diagnosticos', receberDiagnosticos);
     ponte.ao('mudou-no-disco', (m) => tentar(() => mudouNoDisco(m)));
-    ponte.ao('tphp-caiu', (e) => (e.semPhp ? semPhp() : recado(`O tphp parou: ${e.mensagem}. Reabra a pasta para reiniciar.`)));
+    ponte.ao('erros-do-projeto', receberErrosDoProjeto);
+    ponte.ao('tphp-caiu', (e) => (e.semPhp ? semPhp() : recado(`O ${e.typescript ? 'TypeScript' : 'tphp'} parou: ${e.mensagem}. Reabra a pasta para reiniciar.`)));
     ponte.ao('quer-fechar', () => tentar(async () => {
         // Um projeto sendo criado é cancelado ao fechar.
         if (await resolverSujos([...abertos.values()]) && (criando || await podeFecharFicha()) && await podeFecharSite() && podeFecharPacote()) {
@@ -1307,7 +1317,7 @@ require.config({ paths: { vs: new URL('/monaco/vs', location.href).href } });
 // Só com todos os scripts da tela prontos: o Monaco pode carregar antes do menu.js, que o editor usa.
 window.addEventListener('DOMContentLoaded', () => {
     ligarTela();
-    const doMonaco = ['basic-languages/php/php', 'basic-languages/html/html', 'language/html/htmlMode', 'language/css/cssMode', 'language/typescript/tsMode'];
+    const doMonaco = ['basic-languages/php/php', 'basic-languages/html/html', 'basic-languages/typescript/typescript', 'basic-languages/javascript/javascript', 'language/html/htmlMode', 'language/css/cssMode', 'language/typescript/tsMode'];
     require(['vs/editor/editor.main'], () => require(doMonaco.map((m) => `vs/${m}`), (...partes) => {
         prepararEditor(...partes);
         tentar(comecar);

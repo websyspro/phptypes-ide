@@ -460,6 +460,10 @@ const acoes = {
         return p.tphp.referencias(p.pasta, uri, posicao);
     },
     completar: (uri, ...a) => donoDoEndereco(uri).tphp.completar(uri, ...a),
+    // Só dos projetos TypeScript: a tela pede para os arquivos deles.
+    detalharSugestao: (uri, ...a) => donoDoEndereco(uri).tphp.detalhar(uri, ...a),
+    parametrosNoCursor: (uri, posicao) => donoDoEndereco(uri).tphp.parametros(uri, posicao),
+    formatarNoServidor: (uri, espacos, comTab) => donoDoEndereco(uri).tphp.formatar(uri, espacos, comTab),
     /** O arquivo tem tipos e gera um PHP comum? */
     ehCompilado: (caminho) => ehCompilado(donoDe(caminho).pasta, caminho),
     /** @returns {Promise<{ gerado?: string, erros?: object[], semPhp?: boolean, mensagem?: string }>} */

@@ -7,6 +7,7 @@ const { ExecucaoNode } = require('./execucao-node');
 const { ehNode } = require('./node');
 const { Scripts } = require('./scripts');
 const { Tphp } = require('./tphp');
+const { Typescript } = require('./typescript');
 
 /** Um projeto aberto na janela, com os seus arquivos, tipos, servidor e scripts. */
 class ProjetoAberto {
@@ -21,12 +22,13 @@ class ProjetoAberto {
             pagina: () => ({ pasta, ...dados }),
             scripts: () => ({ pasta, ...dados }),
             'tphp-caiu': () => ({ pasta, ...dados }),
+            'erros-do-projeto': () => ({ pasta, ...dados }),
         }[canal]?.() ?? dados);
         this.pasta = pasta;
         this.phps = phps;
         this.node = ehNode(pasta); // vale até a pasta ser aberta de novo
         this.gerente = this.node ? npm : composer;
-        this.tphp = new Tphp(dele);
+        this.tphp = this.node ? new Typescript(dele) : new Tphp(dele); // quem conhece os tipos
         this.execucao = this.node ? new ExecucaoNode(dele, npm) : new Execucao(dele, quemUsa);
         this.scripts = new Scripts(this.gerente, this.node ? 'package.json' : 'composer.json', dele);
         this.arquivos = new Arquivos(pasta, (mudancas) => {
@@ -41,7 +43,11 @@ class ProjetoAberto {
     }
 
     iniciarTphp() {
-        const php = this.node ? null : this.phps.doTphp(this.pasta);
+        if (this.node) {
+            this.tphp.iniciar(this.pasta);
+            return;
+        }
+        const php = this.phps.doTphp(this.pasta);
         if (php) {
             this.tphp.iniciar(php.caminho, this.pasta);
         }

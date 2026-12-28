@@ -93,7 +93,7 @@ async function testar() {
 
     // O editor.
     await js(`abrirArquivo(${caminho('site', 'servidor.ts')})`);
-    await espera('abre o .ts sem erros falsos', "abertos.get(ativo)?.modelo.getLanguageId() === 'typescript' && $('problemas').innerText.includes('Nenhum problema')");
+    await espera('abre o .ts sem erros falsos', "abertos.get(ativo)?.modelo.getLanguageId() === 'projeto-ts' && $('problemas').innerText.includes('Nenhum problema')");
     await foto('111-typescript');
     await js("abertos.get(ativo).modelo.setValue(abertos.get(ativo).modelo.getValue().replace('Ola', 'Oi'))");
     await js('rodar()');
