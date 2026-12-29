@@ -1,5 +1,5 @@
 'use strict';
-/* global ponte, $, criar, tentar, icone, monaco, mostrarFerramenta, projeto, voltarAoArquivo, deixarSo, desenharAbas, recado, abrirMenuEm, confirmar */
+/* global item, fecharMenu, ponte, $, criar, tentar, icone, monaco, mostrarFerramenta, projeto, voltarAoArquivo, deixarSo, desenharAbas, recado, abrirMenuEm, confirmar */
 
 const PAUSA_DA_ROTA = 500; // salva quando a pessoa para de escrever
 const LINGUA_DA_RESPOSTA = [[/json/i, 'json'], [/html/i, 'html'], [/xml/i, 'xml'], [/javascript/i, 'javascript'], [/css/i, 'css']];
@@ -214,6 +214,124 @@ function usarWorkspace(workspace) {
     voltarAoArquivo();
 }
 
+// ---------- Arrastar ----------
+
+const TIPO_ARRASTADO = 'text/phptypes-rota';
+
+/** Uma pasta não entra nela mesma, e uma rota só mora em pasta. */
+function podeMover(item, destino, workspace) {
+    if (item.rotas) {
+        return !todasAsPastas([item]).includes(destino) && !destino.pastas.includes(item);
+    }
+    return destino !== workspace && !destino.rotas.includes(item);
+}
+
+/** @param {object} item a rota ou a pasta @param {object} destino a pasta, ou o workspace para uma pasta voltar ao começo */
+function mover(item, destino, workspace) {
+    const chave = item.rotas ? 'pastas' : 'rotas';
+    const origem = [workspace, ...todasAsPastas(workspace.pastas)].find((p) => p[chave]?.includes(item));
+    origem[chave].splice(origem[chave].indexOf(item), 1);
+    destino[chave].push(item);
+    fechados.delete(destino.id);
+    guardarRotas();
+}
+
+let arrastado = null; // o que a pessoa está arrastando
+
+/** @param {HTMLElement} linha @param {object} item o que sai dela @param {?object} destino onde cai o que for solto nela */
+function arrastarNasRotas(linha, item, destino, workspace) {
+    if (item) {
+        linha.draggable = true;
+        linha.ondragstart = (e) => {
+            arrastado = item;
+            e.dataTransfer.setData(TIPO_ARRASTADO, item.id);
+        };
+    }
+    linha.ondragover = (e) => {
+        if (e.dataTransfer.types.includes(TIPO_ARRASTADO) && arrastado && podeMover(arrastado, destino, workspace)) {
+            e.preventDefault();
+            linha.classList.add('recebe');
+        }
+    };
+    linha.ondragleave = (e) => linha.contains(e.relatedTarget) || linha.classList.remove('recebe');
+    linha.ondrop = (e) => {
+        e.preventDefault();
+        linha.classList.remove('recebe');
+        arrastado && podeMover(arrastado, destino, workspace) && mover(arrastado, destino, workspace);
+        arrastado = null;
+    };
+}
+
+// ---------- O menu de uma pasta ou de uma rota ----------
+
+let pastaSelecionada = null; // a última em que a pessoa mexeu: continua marcada quando o foco sai
+
+function deslocar(lista, coisa, passo) {
+    const lugar = lista.indexOf(coisa);
+    lista.splice(lugar, 1);
+    lista.splice(lugar + passo, 0, coisa);
+    guardarRotas();
+}
+
+/** O fim dos dois menus: a posição entre as vizinhas. */
+const itensDePosicao = (lista, coisa) => [
+    null,
+    item('Ir para cima', 'cima', () => deslocar(lista, coisa, -1), 'Ctrl+↑', lista.indexOf(coisa) > 0),
+    item('Ir para baixo', 'baixo', () => deslocar(lista, coisa, 1), 'Ctrl+↓', lista.indexOf(coisa) < lista.length - 1),
+];
+
+/** @returns {?any[]} o menu da pasta ou da rota com este id */
+function menuDe(workspace, id) {
+    const dentroDe = [workspace, ...todasAsPastas(workspace.pastas)].find((p) => p.pastas.some((f) => f.id === id));
+    if (dentroDe) {
+        const pasta = dentroDe.pastas.find((p) => p.id === id);
+        return [
+            item('Editar', 'ajustes', () => abrirFormularioDaPasta(workspace, dentroDe, pasta), 'Ctrl+E'),
+            item('Excluir', 'lixeira', () => tentar(() => excluirPasta(dentroDe, pasta)), 'Ctrl+Delete'),
+            ...itensDePosicao(dentroDe.pastas, pasta),
+        ];
+    }
+    const achada = achar(id);
+    return achada && [
+        item('Editar', 'ajustes', () => { abrirRota(achada.rota); $('rota-nome').focus(); }, 'Ctrl+E'),
+        item('Excluir', 'lixeira', () => excluirRota(achada.rota), 'Ctrl+Delete'),
+        ...itensDePosicao(achada.pasta.rotas, achada.rota),
+    ];
+}
+
+/** O botão dos três pontos de uma linha. Os botões do menu levam o id dela, para os atalhos valerem com ele aberto. */
+const maisOpcoes = (workspace, coisa, nome) => botaoDeIcone('pontos', `Mais opções de ${nome}`, (e) => {
+    const { left, bottom } = e.currentTarget.getBoundingClientRect();
+    e.stopPropagation();
+    e.currentTarget.parentElement.querySelector('button').focus(); // a linha fica sendo a selecionada
+    abrirMenuEm(left, bottom, menuDe(workspace, coisa.id));
+    $('menu').querySelectorAll('button').forEach((b) => { b.dataset.daLinha = coisa.id; });
+});
+
+/** A pasta ou rota em foco, ou a do menu aberto. */
+const linhaEmFoco = () => document.activeElement?.dataset.daLinha ?? document.activeElement?.closest('#rotas-lista > :is(.pasta, .rota)')?.dataset.id;
+
+/** Com uma pasta ou rota em foco, estas teclas são dela. @returns {boolean} true se a tecla era dela */
+function usarAtalhoDasRotas(e) {
+    const id = linhaEmFoco();
+    const workspace = workspaceAtual();
+    if (!id || !workspace || !e.ctrlKey || e.shiftKey || e.altKey || e.metaKey) {
+        return false;
+    }
+    const tecla = `ctrl+${{ ArrowUp: '↑', ArrowDown: '↓' }[e.key] ?? e.key}`.toLowerCase();
+    const escolhido = menuDe(workspace, id)?.find((i) => i && i[2].toLowerCase() === tecla);
+    if (!escolhido) {
+        return false;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+    if (!e.repeat) {
+        fecharMenu();
+        escolhido[3]() && tentar(escolhido[1]);
+    }
+    return true;
+}
+
 // ---------- Lista ----------
 
 function botaoDeIcone(desenho, titulo, aoClicar, classe = '') {
@@ -235,27 +353,22 @@ function ramo(classe, item, desenho, botoes) {
     return linha;
 }
 
-function linhaDaRota(rota, nivel) {
+function linhaDaRota(workspace, rota, nivel) {
     const escolher = criar('button', { onclick: () => abrirRota(rota), title: `${rota.metodo} ${rota.endereco}` },
         criar('b', { className: rota.metodo, textContent: rota.metodo }), criar('span', { textContent: nomeDaRota(rota) }));
-    const linha = criar('div', { className: 'rota' }, escolher, botaoDeIcone('fechar', `Excluir ${nomeDaRota(rota)}`, () => excluirRota(rota)));
+    const linha = criar('div', { className: 'rota' }, escolher, maisOpcoes(workspace, rota, nomeDaRota(rota)));
+    linha.dataset.id = rota.id;
     linha.classList.toggle('ativo', rota.id === escolhida);
     linha.style.setProperty('--nivel', nivel);
     return linha;
 }
-
-/** O menu dos três pontos, embaixo do botão. */
-const maisOpcoes = (nome, itens) => botaoDeIcone('pontos', `Mais opções de ${nome}`, (e) => {
-    const { left, bottom } = e.currentTarget.getBoundingClientRect();
-    e.stopPropagation();
-    abrirMenuEm(left, bottom, itens);
-});
 
 function desenharRotas() {
     if (workspaces === null) {
         return;
     }
     const workspace = workspaceAtual();
+    const emFoco = linhaEmFoco(); // redesenhar não pode tirar o foco dela
     $('rotas-vazio').hidden = workspace !== null;
     $('rotas-cookies').hidden = !workspace || contarRotas(workspace.pastas) === 0;
     if (workspace === null) {
@@ -265,20 +378,32 @@ function desenharRotas() {
     const cabeca = criar('div', { className: 'no workspace', title: workspace.descricao || workspace.nome },
         criar('span', { textContent: workspace.nome }), botaoDeIcone('novaPasta', `Nova pasta em ${workspace.nome}`, () => abrirFormularioDaPasta(workspace, workspace)));
     cabeca.dataset.id = workspace.id;
+    arrastarNasRotas(cabeca, null, workspace, workspace);
     const linhasDaPasta = (pasta, dentroDe, nivel) => {
         const linha = ramo('pasta', pasta, 'pasta', [
             botaoDeIcone('novaPasta', `Nova pasta em ${pasta.nome}`, () => abrirFormularioDaPasta(workspace, pasta), 'nova-pasta'),
             botaoDeIcone('mais', `Nova rota em ${pasta.nome}`, () => novaRota(pasta), 'nova-rota'),
-            maisOpcoes(pasta.nome, [['Editar', () => abrirFormularioDaPasta(workspace, dentroDe, pasta)], ['Excluir', () => tentar(() => excluirPasta(dentroDe, pasta))]]),
+            maisOpcoes(workspace, pasta, pasta.nome),
         ]);
+        linha.classList.toggle('selecionada', pasta.id === pastaSelecionada);
+        linha.addEventListener('focusin', () => {
+            pastaSelecionada = pasta.id;
+            [...$('rotas-lista').children].forEach((l) => l.classList.toggle('selecionada', l === linha));
+        });
         linha.style.setProperty('--nivel', nivel);
+        arrastarNasRotas(linha, pasta, pasta, workspace);
         return [linha, ...(fechados.has(pasta.id) ? [] : [
             ...pasta.pastas.flatMap((p) => linhasDaPasta(p, pasta, nivel + 1)),
-            ...pasta.rotas.map((r) => linhaDaRota(r, nivel)),
+            ...pasta.rotas.map((rota) => {
+                const daRota = linhaDaRota(workspace, rota, nivel);
+                arrastarNasRotas(daRota, rota, pasta, workspace); // soltar sobre uma rota é soltar na pasta dela
+                return daRota;
+            }),
         ])];
     };
     $('rotas-lista').replaceChildren(cabeca, ...(workspace.pastas.length === 0 ? [criar('p', { className: 'nada', textContent: 'Crie uma pasta para as rotas.' })]
         : workspace.pastas.flatMap((pasta) => linhasDaPasta(pasta, workspace, 0))));
+    emFoco && $('rotas-lista').querySelector(`[data-id="${emFoco}"] > button`)?.focus();
 }
 
 function abrirRota(rota) {

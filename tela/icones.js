@@ -54,6 +54,7 @@ const DESENHOS = {
     fechar: 'M4 4l8 8M12 4l-8 8',
     lado: 'M6 3.5L10.5 8L6 12.5',
     baixo: 'M3.5 6l4.5 4.5L12.5 6',
+    cima: 'M3.5 10L8 5.5l4.5 4.5',
 };
 
 function icone(nome) {

@@ -633,7 +633,7 @@ kbd { font: inherit; }
 .no-do-banco { display: flex; align-items: center; gap: 6px; width: 100%; height: 26px; padding: 0 12px 0 calc(8px + var(--nivel, 0) * 14px); text-align: left; }
 .no-do-banco:hover { background: var(--realce); }
 .no-do-banco.ativo { background: #2b3a36; }
-.no-do-banco.recebe, #bancos-lista.recebe { box-shadow: inset 0 0 0 1px var(--verde); }
+.no-do-banco.recebe, #bancos-lista.recebe, #rotas-lista > .recebe { box-shadow: inset 0 0 0 1px var(--verde); }
 .no-do-banco i { flex: none; width: 14px; height: 14px; }
 .no-do-banco i .desenho { width: 12px; height: 14px; color: var(--fraco); }
 .no-do-banco > .desenho { color: var(--fraco); }
@@ -696,6 +696,7 @@ kbd { font: inherit; }
 .container .novo-container:disabled { opacity: .35; }
 #rotas .no { display: flex; align-items: center; height: 30px; padding-right: 6px; }
 #rotas .no:hover { background: var(--realce); }
+#rotas .no.selecionada { background: #232b2e; box-shadow: inset 2px 0 var(--fraco); }
 #rotas .no .ramo { display: flex; align-items: center; gap: 7px; flex: 1; min-width: 0; height: 100%; padding-left: 8px; text-align: left; }
 #rotas .no .ramo span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #rotas .no .ramo .desenho:first-child { width: 12px; height: 12px; transition: rotate .15s; }

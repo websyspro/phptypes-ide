@@ -174,6 +174,7 @@ async function testar(tela) {
 
     // Excluir e desfazer
     await js("document.querySelectorAll('.rota .icone')[1].click()");
+    await js("[...document.querySelectorAll('#menu button')].find((b) => b.textContent.startsWith('Excluir')).click()");
     await ate('exclui', "document.querySelectorAll('.rota').length === 2");
     await js("[...document.querySelectorAll('.recado button')].find((b) => b.textContent === 'Desfazer').click()");
     await ate('desfaz', "document.querySelectorAll('.rota').length === 3 && document.querySelectorAll('.rota span')[1].textContent === 'Criar um livro'");
@@ -218,6 +219,76 @@ async function testar(tela) {
     await foto('96-subpasta');
     assert.strictEqual((await js('ponte.lerRotas()'))[0].pastas[0].pastas[0].rotas.length, 1);
     console.log('ok pasta dentro de pasta, com as variáveis de fora');
+
+    // Menu da pasta, com atalhos e posição
+    const nomesDasPastas = () => js(`[...document.querySelectorAll('#rotas-lista > .pasta span')].map((s) => s.textContent).join()`);
+    const tecla = (key) => js(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(key)}, ctrlKey: true, bubbles: true, cancelable: true }))`);
+    await js("document.querySelector('#rotas .workspace .icone').click()");
+    await criarWorkspace('Autores', '');
+    await js("document.querySelectorAll('#rotas .pasta [title^=Mais]')[2].click()");
+    await ate('menu com ícones e atalhos', "[...document.querySelectorAll('#menu button')].map((b) => b.querySelector('span').textContent + '|' + b.querySelector('kbd').textContent + '|' + !!b.querySelector('svg')).join() === 'Editar|Ctrl+E|true,Excluir|Ctrl+Delete|true,Ir para cima|Ctrl+↑|true,Ir para baixo|Ctrl+↓|true' && document.querySelectorAll('#menu hr').length === 1 && document.querySelectorAll('#menu button')[3].disabled");
+    await foto('97-menu-da-pasta');
+    await js("document.querySelectorAll('#menu button')[2].click()");
+    await ate('sobe pelo menu', "[...document.querySelectorAll('#rotas-lista > .pasta span')].map((s) => s.textContent).join() === 'Autores,Livros,Capas'");
+    await js("document.querySelector('#rotas .pasta .ramo').focus()");
+    await tecla('ArrowDown');
+    await pausa(200);
+    assert.strictEqual(await nomesDasPastas(), 'Livros,Capas,Autores');
+    await tecla('ArrowUp');
+    await pausa(200);
+    assert.strictEqual(await nomesDasPastas(), 'Autores,Livros,Capas', 'o foco fica na pasta depois de mover');
+    await tecla('e');
+    await ate('Ctrl+E edita', "$('workspaces-titulo').textContent === 'Editar pasta' && $('workspace-nome').value === 'Autores'");
+    await js("$('workspace-cancelar').click(); document.querySelector('#rotas .pasta .ramo').focus()");
+    await tecla('Delete');
+    await ate('Ctrl+Delete pergunta', "$('confirmacao').open && $('confirmacao-titulo').textContent === 'Excluir a pasta Autores?'");
+    await js("$('confirmacao-ok').click()");
+    await ate('exclui pelo atalho', "document.querySelectorAll('#rotas .pasta').length === 2");
+
+    // O mesmo menu nas rotas
+    const nomesDasRotas = () => js(`ponte.lerRotas().then((w) => w[0].pastas[0].rotas.map((r) => r.nome || r.endereco).join())`);
+    const focar = (nome) => js(`[...document.querySelectorAll('#rotas .rota > button:first-child')].find((b) => b.querySelector('span').textContent === ${JSON.stringify(nome)}).focus()`);
+    await focar('/livros');
+    await tecla('ArrowDown');
+    await pausa(200);
+    assert.strictEqual(await nomesDasRotas(), 'Criar um livro,/livros,/lenta');
+    await tecla('ArrowUp');
+    await pausa(200);
+    assert.strictEqual(await nomesDasRotas(), '/livros,Criar um livro,/lenta', 'o foco fica na rota depois de mover');
+    await tecla('e');
+    await ate('Ctrl+E abre a rota no nome', "!$('rota-pagina').hidden && $('rota-endereco').value === '/livros' && document.activeElement === $('rota-nome')");
+    await focar('/lenta');
+    await tecla('Delete');
+    await ate('Ctrl+Delete exclui a rota', "![...document.querySelectorAll('#rotas .rota span')].some((s) => s.textContent === '/lenta')");
+    await js("[...document.querySelectorAll('.recado button')].find((b) => b.textContent === 'Desfazer').click()");
+    await ate('e dá para desfazer', "[...document.querySelectorAll('#rotas .rota span')].some((s) => s.textContent === '/lenta')");
+
+    // Arrastar para organizar
+    const soltar = (de, em) => js(`{ const linhas = () => [...document.querySelectorAll('#rotas-lista > div')];
+        const achar = (t) => linhas().find((l) => (l.querySelector('span')?.textContent ?? '') === t);
+        const de = achar(${JSON.stringify(de)}), em = achar(${JSON.stringify(em)}), dados = new DataTransfer();
+        const disparar = (alvo, tipo) => alvo.dispatchEvent(new DragEvent(tipo, { bubbles: true, cancelable: true, dataTransfer: dados }));
+        disparar(de, 'dragstart'); disparar(em, 'dragover'); disparar(em, 'drop'); }`);
+    const arvore = () => js(`ponte.lerRotas().then((w) => { const ver = (p) => [p.nome, p.pastas.map(ver), p.rotas.map((r) => r.nome || r.endereco)]; return JSON.stringify(w[0].pastas.map(ver)); })`);
+    const antes = await arvore();
+    await soltar('Criar um livro', 'Capas');
+    await pausa(200);
+    assert.match(await arvore(), /"Capas",\[\],\["\/eco\?v=\{\{variableX\}\}","Criar um livro"\]/);
+    await soltar('Capas', 'Minha API');
+    await pausa(200);
+    assert.deepStrictEqual(JSON.parse(await arvore()).map((p) => p[0]), ['Livros', 'Capas'], 'volta para o começo');
+    await soltar('Criar um livro', 'Minha API');
+    await soltar('Livros', 'Livros');
+    await pausa(200);
+    assert.deepStrictEqual(JSON.parse(await arvore()).map((p) => p[0]), ['Livros', 'Capas'], 'rota não fica fora de pasta');
+    await soltar('Criar um livro', '/livros');
+    await soltar('Capas', 'Livros');
+    await soltar('Livros', 'Capas'); // uma pasta não entra na que está dentro dela
+    await pausa(200);
+    assert.strictEqual(JSON.parse(await arvore()).length, 1);
+    assert.strictEqual(JSON.parse(await arvore())[0][1][0][0], 'Capas');
+    assert.strictEqual(JSON.parse(await arvore())[0][2].length, JSON.parse(antes)[0][2].length);
+    console.log('ok arrasta rotas e pastas');
 
     // Editar a pasta, também em uma aba
     assert.strictEqual((await js('ponte.lerRotas()'))[0].pastas[0].descricao, 'Rotas dos livros');

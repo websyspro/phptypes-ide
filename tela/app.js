@@ -1,5 +1,5 @@
 'use strict';
-/* global abrirBancos, abasDosBancos, ligarBancos, salvarSql, abrirRotas, abaDasRotas, mostrarRotas, fecharRotas, abasDosWorkspaces, ligarRotas, salvarRotas, abrirDocker, abrirFerramentasDoProjeto, containerAberto, abasDosContainers, ligarContainers, usarAtalhoDoContainer, abasDosExecs, ligarExec, abasDasImagens, ligarImagens, abasDoCriar, ligarCriar, abaDoDocker, mostrarDocker, fecharDocker, ligarDocker, abrirGit, atualizarGit, ligarGit, mudanca, mostrarMudanca, fecharMudanca, nomeDaMudanca, noEditor, itensDoArquivo, itensDoCaminho, menuDaAba, menuDoEditor, icone, selo, ponte, monaco, require, abrirComposer, ligarComposer, abrirNovo, ligarNovo,
+/* global abrirBancos, abasDosBancos, ligarBancos, salvarSql, abrirRotas, abaDasRotas, mostrarRotas, fecharRotas, abasDosWorkspaces, ligarRotas, salvarRotas, abrirDocker, abrirFerramentasDoProjeto, containerAberto, abasDosContainers, ligarContainers, usarAtalhoDoContainer, usarAtalhoDasRotas, abasDosExecs, ligarExec, abasDasImagens, ligarImagens, abasDoCriar, ligarCriar, abaDoDocker, mostrarDocker, fecharDocker, ligarDocker, abrirGit, atualizarGit, ligarGit, mudanca, mostrarMudanca, fecharMudanca, nomeDaMudanca, noEditor, itensDoArquivo, itensDoCaminho, menuDaAba, menuDoEditor, icone, selo, ponte, monaco, require, abrirComposer, ligarComposer, abrirNovo, ligarNovo,
    abrirPesquisa, ligarPesquisa, ligarMenus, salvarTudo, menuAberto, ligarPublicar, abrirMenuEm, ficha, criando, nomeDaFicha, fichaNaFrente, mostrarFicha, podeFecharFicha, fecharFicha, pacote, pacoteNaFrente, nomeDoPacote, mostrarPacote, podeFecharPacote, fecharPacote, site, siteMudou, siteNaFrente, nomeDoSite, mostrarSite, podeFecharSite, fecharSite, ligarSite, ligarNavegador, medirNavegador, ligarWeb, acompanharWeb, mudouWeb,
    mudancasDaFicha, atualizarFicha, abaDosPacotes, nomeDosPacotes, trabalhar, fecharComposer, projetos, projeto, usarProjeto, donoDe, variosProjetos, mostrarServidores, mostrarSaida, guardarErros,
    DO_PROJETO, nomeDaLinguagem, ehTs, ehArquivoTs, ligarTypescript, trocarNomeDoTs, receberErrosDoProjeto, reabrirNoTphp, tirarProjeto, noProjeto, mostrarEscolhaDaSaida, abrirPasta, comecar, ligarProjetos, ligarConteudo, abrirConteudo, mostrarFerramenta, desenharFerramentas, refazerBusca, abrirConfiguracoes, ligarDicas, refazerReferencias */
@@ -1267,7 +1267,7 @@ function ligarTela() {
         if (e.target.closest?.('.xterm')) {
             return;
         }
-        if (usarAtalhoDoContainer(e)) {
+        if (usarAtalhoDoContainer(e) || usarAtalhoDasRotas(e)) {
             return;
         }
         if (ATALHOS[tecla]) {
