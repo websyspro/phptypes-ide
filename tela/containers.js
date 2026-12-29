@@ -47,6 +47,31 @@ function abrirGrupo(qual) {
         grupo.classList.toggle('aberto', aberto);
         grupo.querySelector('h2 button').setAttribute('aria-expanded', aberto);
     }
+    qual === 'containers' && voltarAoSelecionado();
+}
+
+// ---------- O selecionado ----------
+
+let containerSelecionado = null; // o último em que a pessoa mexeu; continua marcado quando o foco sai
+
+const linhaSelecionada = () => [...$('containers-lista').children].find((l) => l.dataset.container === containerSelecionado);
+
+function selecionarContainer(id) {
+    containerSelecionado = id;
+    for (const linha of $('containers-lista').children) {
+        marcarSelecao(linha);
+    }
+}
+
+function marcarSelecao(linha) {
+    const marcado = linha.dataset.container === containerSelecionado;
+    linha.classList.toggle('selecionado', marcado);
+    marcado ? linha.setAttribute('aria-current', 'true') : linha.removeAttribute('aria-current');
+}
+
+/** Devolve o foco a ele, para os atalhos valerem sem precisar clicar de novo. */
+function voltarAoSelecionado() {
+    setTimeout(() => linhaSelecionada()?.focus(), 30); // o grupo que está abrindo ainda não aceita foco
 }
 
 // ---------- A lista ----------
@@ -82,17 +107,29 @@ function linhaDoContainer(c) {
     botao.setAttribute('aria-label', `Ações de ${c.titulo}`);
     botao.dataset.acoes = c.id;
     botao.disabled = fazendo !== undefined;
+    // o atalho de um clique para o que mais se faz; é o mesmo Start ou Stop que abre o menu
+    const [nomeDaAcao, fazer, atalho, , , desenho] = menuDoContainer(c)[0];
+    const rapido = criar('button', { className: `icone rapido ${desenho}`, title: `${nomeDaAcao} (${atalho})` }, icone(desenho));
+    rapido.setAttribute('aria-label', `${nomeDaAcao} ${c.titulo}`);
+    rapido.dataset.rapido = c.id;
+    rapido.disabled = fazendo !== undefined;
     const linha = criar('div', { className: `container ${c.estado}`, title: `${c.nome}\n${c.imagem}\n${c.estado}` },
-        criar('i'), criar('div', {}, criar('b', { textContent: c.titulo }), criar('small', { textContent: detalhe })), botao);
+        criar('i'), criar('div', {}, criar('b', { textContent: c.titulo }), criar('small', { textContent: detalhe })), rapido, criar('span', { className: 'separador' }), botao);
     linha.dataset.nome = c.nome;
     linha.dataset.container = c.id; // é o foco que diz qual está selecionado
     linha.tabIndex = 0;
+    marcarSelecao(linha);
+    linha.addEventListener('focusin', () => selecionarContainer(c.id));
     botao.onclick = () => {
         linha.focus();
         const { left, bottom } = botao.getBoundingClientRect();
         abrirMenuDoContainer(c, left, bottom + 2);
     };
-    linha.onclick = (e) => botao.contains(e.target) || linha.focus();
+    rapido.onclick = () => {
+        linha.focus();
+        tentar(fazer);
+    };
+    linha.onclick = (e) => e.target.closest('button') || linha.focus();
     linha.oncontextmenu = (e) => {
         e.preventDefault();
         linha.focus();
@@ -516,6 +553,8 @@ const abasDosContainers = () => [
 ];
 
 function ligarContainers() {
+    // um clique em um canto vazio da ferramenta não perde a seleção
+    $('docker').addEventListener('click', (e) => e.target.closest('button, input, .container') || voltarAoSelecionado());
     $('files-fechar').onclick = fecharFiles;
     $('files-atualizar').onclick = () => tentar(listarFiles);
     ponte.ao('envio', ({ id, parte }) => envio?.enviando && envio.id === id && mostrarAndamentoDoEnvio(parte));

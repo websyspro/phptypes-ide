@@ -482,7 +482,8 @@ kbd { font: inherit; }
 .caminho { display: flex; align-items: center; gap: 8px; }
 .caminho .trilha { flex: 1; min-width: 0; }
 .caminho > button { flex: none; }
-#files-pagina fieldset { grid-template-rows: minmax(0, 1fr); }
+.caminho > .separador { flex: none; width: 1px; height: 18px; background: var(--contorno); }
+#files-pagina fieldset { grid-template: minmax(0, 1fr) / minmax(0, 1fr); } /* sem a coluna dos rótulos: a lista pega a largura toda */
 #files-pagina footer { justify-content: flex-end; }
 
 #exec-pagina { position: absolute; inset: 0; z-index: 10; padding: 8px 0 8px 12px; background: var(--fundo); }
@@ -490,17 +491,24 @@ kbd { font: inherit; }
 .terminal-do-container[hidden] { display: none; }
 
 .grupo-docker { border-top: 1px solid var(--linha); }
-.grupo-docker h2 { margin: 0; }
+.grupo-docker h2 { margin: 0; background: #20242d; }
 .grupo-docker h2 button { display: flex; align-items: center; gap: 6px; width: 100%; height: 30px; padding: 0 14px 0 10px; color: var(--fraco); font-size: 11px; font-weight: 600; letter-spacing: .06em; text-align: left; text-transform: uppercase; }
 .grupo-docker h2 button:hover, .grupo-docker.aberto h2 button { color: var(--texto); }
 .grupo-docker h2 .desenho { width: 12px; height: 12px; transition: rotate .22s ease; }
 .grupo-docker.aberto h2 .desenho { rotate: 90deg; }
 /* de 0fr a 1fr, a altura acompanha o conteúdo sem ninguém medir nada */
 .dobra { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows .22s ease, visibility .22s; }
-.dobra > div { min-height: 0; overflow: hidden; }
+/* a lista fica um tom abaixo do nome do grupo, como que rebaixada */
+.dobra > div { min-height: 0; overflow: hidden; background: #121419; box-shadow: inset 0 5px 9px -3px rgb(0 0 0 / .55), inset 0 -3px 6px -3px rgb(0 0 0 / .3); }
 .grupo-docker.aberto .dobra { grid-template-rows: 1fr; visibility: visible; }
 @media (prefers-reduced-motion: reduce) { .dobra, .grupo-docker h2 .desenho { transition: none; } }
 .container .icone .desenho { width: 20px; height: 20px; stroke-width: 2.4; }
+/* os mesmos da lista de projetos: cheios, verde para ligar e vermelho para parar */
+.container .rapido .desenho { width: 14px; height: 14px; stroke-width: 1.3; fill: currentColor; }
+.container .rapido.rodar:not(:disabled) { color: var(--verde); }
+.container .rapido.parar:not(:disabled) { color: var(--vermelho); }
+.container .rapido:disabled { opacity: .35; }
+.container .separador { flex: none; width: 1px; height: 18px; margin: 0 -6px; background: var(--contorno); }
 .container .lixeira .desenho { width: 16px; height: 16px; stroke-width: 1.3; }
 .container .lixeira:disabled { opacity: .35; }
 #menu button > .desenho.do-item { width: 15px; height: 15px; margin: 0 -18px 0 0; color: var(--fraco); }
@@ -511,6 +519,7 @@ kbd { font: inherit; }
 :is(#containers-lista, #imagens-lista, #volumes-lista, #builds-lista, #cache-lista) { margin-bottom: 8px; }
 .container { display: flex; align-items: center; gap: 9px; min-height: 42px; padding: 0 6px 0 14px; }
 .container:hover { background: var(--realce); }
+.container.selecionado { background: #232b2e; box-shadow: inset 2px 0 var(--fraco); }
 .container:focus-within { background: #2b3a36; box-shadow: inset 2px 0 var(--verde); outline: 0; }
 .container > i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--fraco); }
 .container.running > i { background: var(--verde); }

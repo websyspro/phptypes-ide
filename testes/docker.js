@@ -200,7 +200,17 @@ async function testar(tela) {
 
     async function testarContainers() {
         const linha = 'document.querySelector(\'[data-nome="outro-1a2b3c-mysql-1"]\')';
-        const abrirMenu = () => js(`${linha}.querySelector('button').click()`);
+        const abrirMenu = () => js(`${linha}.querySelector('[data-acoes]').click()`);
+        const rapido = `${linha}.querySelector('[data-rapido]')`;
+        await ate('o atalho da linha para um container ligado', async () => await js(`${rapido}.title`) === 'Stop (Ctrl+S)');
+        await js(`${rapido}.click()`);
+        await ate('um clique para', `${linha}.classList.contains('exited') && ${rapido}.title === 'Start (Ctrl+S)' && !${rapido}.disabled`);
+        assert(await js("$('menu').hidden"), 'sem abrir o menu');
+        assert(await js(`document.activeElement === ${linha}`), 'e deixa o container selecionado');
+        await foto('70-rapido-parado');
+        await js(`${rapido}.click()`);
+        await ate('um clique liga de novo', `${linha}.classList.contains('running') && !${rapido}.disabled`);
+        await foto('69-rapido-ligado');
         const escolher = async (nome) => {
             await abrirMenu();
             await js(`[...$('menu').querySelectorAll('button')].find((b) => b.querySelector('span').textContent === '${nome}').click()`);
@@ -331,6 +341,14 @@ async function testar(tela) {
         await apertarTecla(linha, 'p');
         await ate('P volta', `${linha}.classList.contains('running')`);
         await ate('termina', 'fazendoNoContainer.size === 0');
+        // sair da lista não perde a seleção, e voltar devolve o foco para os atalhos
+        await js("document.activeElement.blur()");
+        assert(await js(`${linha}.classList.contains('selecionado')`), 'continua marcado sem o foco');
+        await js(`document.querySelector('[data-ferramenta="arquivos"]').click()`);
+        await js(`document.querySelector('[data-ferramenta="docker"]').click()`);
+        await ate('voltar à ferramenta devolve o foco ao selecionado', () => js(`document.activeElement === ${linha}`));
+        await js("document.activeElement.blur(); $('docker').click()");
+        await ate('clicar no vazio também', () => js(`document.activeElement === ${linha}`));
         await apertarTecla(linha, 'f');
         await ate('Ctrl+F abre os Files', "!$('files-pagina').hidden");
         await abrirMenu();

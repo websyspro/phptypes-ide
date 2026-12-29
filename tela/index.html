@@ -318,12 +318,12 @@
         <form>
           <h1 id="files-titulo"></h1>
           <fieldset>
-            <span class="rotulo">Pasta</span>
             <div class="navegador">
               <input type="hidden" id="files-pasta">
               <div class="caminho">
-                <nav id="files-trilha" class="trilha" aria-label="Caminho no container"></nav>
                 <button type="button" id="files-atualizar" class="icone" title="Atualizar a lista" aria-label="Atualizar a lista"><span data-icone="recarregar"></span></button>
+                <span class="separador" role="separator" aria-orientation="vertical"></span>
+                <nav id="files-trilha" class="trilha" aria-label="Caminho no container"></nav>
               </div>
               <div id="files-lista" class="itens-do-container" role="group" aria-label="Arquivos do container"></div>
               <small>Clique para entrar em um diretório.</small>
