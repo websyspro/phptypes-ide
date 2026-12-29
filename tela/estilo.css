@@ -586,9 +586,9 @@ kbd { font: inherit; }
 .rota { display: flex; align-items: center; height: 28px; padding-right: 8px; }
 .rota:hover { background: var(--realce); }
 .rota.ativo { background: #2b3a36; box-shadow: inset 2px 0 var(--verde); }
-.rota > button:first-child { display: flex; align-items: center; gap: 9px; flex: 1; min-width: 0; height: 100%; padding: 0 0 0 14px; text-align: left; }
+.rota > button:first-child { display: flex; align-items: center; gap: 7px; flex: 1; min-width: 0; height: 100%; padding: 0 0 0 14px; text-align: left; }
 .rota span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rota b { flex: none; width: 52px; font-size: 11px; color: var(--fraco); }
+.rota b { flex: none; font-size: 11px; color: var(--fraco); }
 .rota .GET { color: var(--verde); } .rota .POST { color: var(--amarelo); } .rota .PUT { color: var(--azul); } .rota .PATCH { color: var(--lilas); } .rota .DELETE { color: var(--vermelho); }
 .rota .icone { flex: none; opacity: 0; }
 .rota:hover .icone, .rota .icone:focus-visible { opacity: 1; }
