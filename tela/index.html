@@ -108,6 +108,8 @@
     <div class="titulo">
       <span>Rotas</span>
       <button id="rotas-nova" class="icone" title="Novo workspace" aria-label="Novo workspace"><span data-icone="mais"></span></button>
+      <span class="traco" aria-hidden="true"></span>
+      <button id="rotas-trocar" class="icone" title="Trocar de workspace" aria-label="Trocar de workspace"><span data-icone="trocar"></span></button>
     </div>
     <div id="rotas-lista"></div>
     <div id="rotas-vazio" hidden><p>Um workspace junta as rotas em pastas. Crie o primeiro.</p><button id="rotas-primeira" class="botao">Novo workspace</button></div>
@@ -194,6 +196,29 @@
         </header>
         <div class="lados" aria-hidden="true"><span>Antes</span><span>Agora</span></div>
         <div id="comparador"></div>
+      </section>
+      <section id="workspaces-pagina" aria-label="Workspaces" hidden>
+        <h1 id="workspaces-lista-titulo">Workspaces</h1>
+        <form id="workspace-form" autocomplete="off" hidden>
+          <h1 id="workspaces-titulo"></h1>
+          <fieldset>
+            <label for="workspace-nome">Nome</label>
+            <input id="workspace-nome" spellcheck="false" required>
+            <label for="workspace-descricao">Descrição</label>
+            <textarea id="workspace-descricao" rows="3" placeholder="Para que serve"></textarea>
+            <span class="rotulo" data-so-pasta>Variable</span>
+            <div data-so-pasta>
+              <div id="pasta-variaveis"></div>
+              <small>Use no endereço das rotas desta pasta, como https://localhost/api/{{variableX}}</small>
+            </div>
+          </fieldset>
+          <footer>
+            <p></p>
+            <button id="workspace-cancelar" class="botao" type="button">Cancelar</button>
+            <button id="workspace-salvar" class="botao principal">Salvar</button>
+          </footer>
+        </form>
+        <div id="workspaces-cards"></div>
       </section>
       <section id="rota-pagina" aria-label="Testar rota" hidden>
         <input id="rota-nome" placeholder="Nome da rota" aria-label="Nome da rota" spellcheck="false">

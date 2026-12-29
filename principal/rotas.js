@@ -47,18 +47,18 @@ class Rotas {
     ler() {
         const { [WORKSPACES]: cifrado, ...porProjeto } = this.guardadas;
         if (cifrado !== undefined) {
-            return this.decifrar(cifrado);
+            return this.decifrar(cifrado).map(conferirWorkspace);
         }
         // As rotas do tempo em que eram de cada projeto viram um workspace com o nome dele. As originais ficam no arquivo.
         return Object.entries(porProjeto).map(([pasta, rotas]) => ({ pasta, rotas: this.decifrar(rotas) })).filter(({ rotas }) => rotas.length > 0)
-            .map(({ pasta, rotas }) => ({ id: randomUUID(), nome: path.basename(pasta), pastas: [{ id: randomUUID(), nome: 'Rotas', rotas }] }));
+            .map(({ pasta, rotas }) => conferirWorkspace({ id: randomUUID(), nome: path.basename(pasta), pastas: [{ id: randomUUID(), nome: 'Rotas', rotas }] }));
     }
 
     guardar(workspaces) {
         if (!this.cofre.isEncryptionAvailable()) {
             throw new Error('O Windows não deixou cifrar as rotas. Nada foi salvo.');
         }
-        const limpos = workspaces.map((w) => ({ id: String(w.id), nome: String(w.nome), pastas: w.pastas.map((p) => ({ id: String(p.id), nome: String(p.nome), rotas: p.rotas.map(conferir) })) }));
+        const limpos = workspaces.map(conferirWorkspace);
         const todas = { ...this.guardadas, [WORKSPACES]: this.cofre.encryptString(JSON.stringify(limpos)).toString('base64') };
         fs.writeFileSync(`${this.caminho()}.novo`, JSON.stringify(todas, null, 2));
         fs.renameSync(`${this.caminho()}.novo`, this.caminho());
@@ -112,9 +112,16 @@ class Rotas {
 /** Cada workspace tem os seus cookies, só na memória: fechou a IDE, saiu das contas. */
 const sessaoDe = (workspace) => session.fromPartition(`rotas-${createHash('sha256').update(String(workspace)).digest('hex').slice(0, 16)}`, { cache: false });
 
+/** Uma lista de nome e valor, como cabeçalhos, campos e variáveis. */
+const pares = (lista) => (Array.isArray(lista) ? lista : []).map((p) => ({ nome: String(p.nome ?? ''), valor: String(p.valor ?? '') }));
+
+/** Uma pasta pode ter rotas e outras pastas. */
+const conferirPasta = (p) => ({ id: String(p.id), nome: String(p.nome), descricao: String(p.descricao ?? ''), variaveis: pares(p.variaveis), pastas: (p.pastas ?? []).map(conferirPasta), rotas: p.rotas.map(conferir) });
+
+const conferirWorkspace = (w) => ({ id: String(w.id), nome: String(w.nome), descricao: String(w.descricao ?? ''), pastas: w.pastas.map(conferirPasta) });
+
 /** Só o que a IDE conhece, no formato certo. */
 function conferir({ id, nome, metodo, endereco, token, cabecalhos, tipo, corpo, campos }) {
-    const pares = (lista) => (Array.isArray(lista) ? lista : []).map((p) => ({ nome: String(p.nome ?? ''), valor: String(p.valor ?? '') }));
     if (!METODOS.includes(metodo)) {
         throw new Error('Método desconhecido.');
     }

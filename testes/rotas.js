@@ -63,17 +63,24 @@ async function testar(tela) {
         return js("({ status: $('resposta-status').textContent, texto: editorDaResposta.getModel()?.getValue() ?? '', aviso: $('resposta-aviso').textContent, numeros: $('resposta-numeros').textContent, cabecalhos: $('resposta-cabecalhos').innerText || $('resposta-cabecalhos').textContent })");
     };
     const guardadas = () => js('ponte.lerRotas().then((w) => w[0].pastas[0].rotas)');
-    const nomear = (nome) => js(`{ const c = document.querySelector('#rotas .escrevendo input'); c.value = ${JSON.stringify(nome)}; c.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); }`);
+    const criarWorkspace = (nome, descricao) => js(`$('workspace-nome').value = ${JSON.stringify(nome)}; $('workspace-descricao').value = ${JSON.stringify(descricao)}; $('workspace-salvar').click()`);
     const novaRotaNaPasta = () => js("document.querySelector('#rotas .nova-rota').click()");
 
     await ate('abre', '!!editor && projeto !== null');
     await js("document.querySelector('[data-ferramenta=rotas]').click()");
     await ate('começa sem workspace', "!$('rotas-vazio').hidden && $('rota-pagina').hidden");
     await js("$('rotas-primeira').click()");
-    await nomear('Minha API');
+    await ate('abre o formulário na aba', "!$('workspaces-pagina').hidden && !$('workspace-form').hidden && $('workspaces-lista-titulo').hidden && $('workspaces-cards').hidden && $('workspace-descricao').tagName === 'TEXTAREA' && $('workspace-descricao').rows === 3");
+    await js("$('workspace-cancelar').click()");
+    await ate('cancelar a criação fecha a aba', "$('workspaces-pagina').hidden && !abaDosWorkspaces");
+    await js("$('rotas-nova').click()");
+    await criarWorkspace('Minha API', 'API da livraria');
     await ate('cria o workspace, que pede uma pasta', "document.querySelector('#rotas .workspace span')?.textContent === 'Minha API' && !!document.querySelector('#rotas .nada')");
     await js("document.querySelector('#rotas .workspace .icone').click()");
-    await nomear('Livros');
+    await ate('a pasta nova abre em uma aba', "!$('workspaces-pagina').hidden && $('workspaces-titulo').textContent === 'Nova pasta em Minha API' && document.querySelector('.aba.ativa').textContent.includes('Nova pasta')");
+    await foto('94-nova-pasta');
+    await par('pasta-variaveis', 0, 'variableX', 'eco');
+    await criarWorkspace('Livros', 'Rotas dos livros'); // o formulário é o mesmo
     await ate('cria a pasta', "document.querySelector('#rotas .pasta span')?.textContent === 'Livros'");
     await novaRotaNaPasta();
     await ate('cria a primeira', "!$('rota-pagina').hidden && document.activeElement === $('rota-endereco')");
@@ -114,6 +121,11 @@ async function testar(tela) {
         assert.strictEqual(JSON.parse((await enviar('/eco', metodo)).texto).metodo, metodo);
     }
     console.log('ok os outros métodos');
+    assert.strictEqual(JSON.parse((await enviar('/{{variableX}}?v={{ variableX }}', 'GET')).texto).get.v, 'eco');
+    assert.match((await enviar('/{{sumiu}}')).aviso, /não tem a variável sumiu/);
+    await por('rota-endereco', '/eco');
+    await por('rota-metodo', 'DELETE');
+    console.log('ok troca as variáveis no endereço');
 
     // Respostas de todo tipo
     await novaRotaNaPasta();
@@ -173,10 +185,53 @@ async function testar(tela) {
     await ate('o outro projeto vê as mesmas', "projeto.nome === 'outra' && document.querySelectorAll('.rota').length === 3");
     await foto('91-rotas-workspaces');
 
+    // Um workspace por vez, trocado pela aba
+    await js("$('rotas-nova').click()");
+    await ate('criar não lista os outros', "$('workspaces-cards').hidden && $('workspaces-titulo').textContent === 'Novo workspace'");
+    await foto('93-novo-workspace');
+    await criarWorkspace('Pagamentos', 'Cobranças');
+    await ate('o novo passa a ser o da lateral', "document.querySelector('#rotas .workspace span').textContent === 'Pagamentos' && document.querySelectorAll('.rota').length === 0 && $('rota-pagina').hidden && !abaDasRotas");
+    await js("$('rotas-trocar').click()");
+    await ate('mostra os cards', "document.querySelectorAll('#workspaces-cards .card').length === 2 && $('workspace-form').hidden && $('workspaces-cards').innerText.includes('API da livraria')");
+    await foto('92-workspaces');
+    assert.deepStrictEqual((await js('ponte.lerRotas()')).map((w) => [w.nome, w.descricao]), [['Minha API', 'API da livraria'], ['Pagamentos', 'Cobranças']]);
+    await js('document.querySelector(\'#workspaces-cards [title="Editar Pagamentos"]\').click()');
+    await criarWorkspace('Pagamentos', 'Boletos');
+    await ate('edita a descrição', "$('workspaces-cards').innerText.includes('Boletos')");
+    await js('document.querySelector(\'#workspaces-cards [title="Excluir Pagamentos"]\').click()');
+    await ate('pergunta antes de excluir o workspace', "$('confirmacao').open");
+    await js("$('confirmacao-ok').click()");
+    await ate('exclui o workspace', "document.querySelectorAll('#workspaces-cards .card').length === 1");
+    await js("document.querySelector('#workspaces-cards .usar').click()");
+    await ate('volta para o primeiro', "$('workspaces-pagina').hidden && document.querySelector('#rotas .workspace span').textContent === 'Minha API' && document.querySelectorAll('.rota').length === 3");
+
+    // Pasta dentro de pasta
+    await js("document.querySelector('#rotas .pasta .nova-pasta').click()");
+    await ate('pede a subpasta na aba', "$('workspaces-titulo').textContent === 'Nova pasta em Livros'");
+    await criarWorkspace('Capas', '');
+    await ate('cria a subpasta', "document.querySelectorAll('#rotas .pasta').length === 2 && document.querySelectorAll('#rotas .pasta')[1].style.getPropertyValue('--nivel') === '1'");
+    await js("document.querySelectorAll('#rotas .nova-rota')[1].click()");
+    await js('rodar()');
+    await ate('o outro projeto roda', 'projeto.servidor !== null');
+    await js('mostrarRotas(true)');
+    assert.strictEqual(JSON.parse((await enviar('/eco?v={{variableX}}')).texto).get.v, 'eco', 'vê a variável da pasta de fora');
+    await foto('96-subpasta');
+    assert.strictEqual((await js('ponte.lerRotas()'))[0].pastas[0].pastas[0].rotas.length, 1);
+    console.log('ok pasta dentro de pasta, com as variáveis de fora');
+
+    // Editar a pasta, também em uma aba
+    assert.strictEqual((await js('ponte.lerRotas()'))[0].pastas[0].descricao, 'Rotas dos livros');
+    await js("document.querySelector('#rotas .pasta [title^=Mais]').click()");
+    await js("[...document.querySelectorAll('#menu button')].find((b) => b.textContent.includes('Editar')).click()");
+    await ate('edita a pasta na aba', "!$('workspaces-pagina').hidden && $('workspaces-titulo').textContent === 'Editar pasta' && $('workspace-descricao').value === 'Rotas dos livros' && $('pasta-variaveis').children[0].children[0].value === 'variableX'");
+    await foto('95-editar-pasta');
+    await js("$('workspace-cancelar').click()");
+    await ate('cancelar fecha a aba da pasta', "$('workspaces-pagina').hidden && !abaDosWorkspaces");
+
     // Excluir a pasta pergunta antes
     await js("document.querySelector('#rotas .pasta [title^=Mais]').click()");
     await js("[...document.querySelectorAll('#menu button')].find((b) => b.textContent.includes('Excluir')).click()");
-    await ate('pergunta antes de excluir a pasta', "$('confirmacao').open && $('confirmacao-titulo').textContent === 'Excluir a pasta Livros?'");
+    await ate('pergunta antes de excluir a pasta', "$('confirmacao').open && $('confirmacao-titulo').textContent === 'Excluir a pasta Livros?' && $('confirmacao').textContent.includes('1 pasta(s) e 4 rota(s)')");
     await js("$('confirmacao-ok').click()");
     await ate('exclui a pasta e fecha a aba', "document.querySelectorAll('.rota').length === 0 && $('rota-pagina').hidden && !abaDasRotas");
 
