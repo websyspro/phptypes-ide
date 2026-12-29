@@ -17,7 +17,7 @@ class Motor {
 
     /** Liga o motor e abre o canal; o cliente do Windows e a IDE passam a usar ele pelo DOCKER_HOST. */
     async ligar() {
-        this.acordado ??= await this.preparar();
+        await this.preparar();
         if (!this.servidor) {
             const servidor = net.createServer({ allowHalfOpen: true }, (conexao) => this.atender(conexao));
             await new Promise((resolve, reject) => servidor.once('error', reject).listen(`\\\\.\\pipe\\${this.nome}`, resolve));
@@ -45,16 +45,18 @@ class Motor {
     fechar() {
         this.servidor?.close();
         this.filhos.forEach((filho) => filho.kill());
-        this.acordado?.kill?.(); // sem ninguém usando, o WSL desliga o Ubuntu, e os containers com ele
-        this.servidor = this.acordado = null;
+        this.servidor = null; // o Ubuntu fica ligado, e os containers com ele
     }
 }
 
-/** @returns {Promise<import('child_process').ChildProcess>} um processo parado, para o WSL não desligar o Ubuntu */
+/**
+ * Liga o motor e deixa um processo segurando o Ubuntu, mesmo depois que a IDE fecha: sem um, o WSL o desliga
+ * em pouco tempo, e os containers param junto. O flock garante um só, por mais que a IDE abra e feche.
+ */
 async function ligarNoUbuntu() {
     await new Promise((resolve, reject) => execFile('wsl.exe', [...NO_UBUNTU, 'sh', '-c', 'service docker start && timeout 60 sh -c "until docker info >/dev/null 2>&1; do sleep 1; done"'],
         { windowsHide: true, timeout: 120_000 }, (erro) => (erro ? reject(new Error('Não consegui ligar o Docker no Ubuntu do WSL.')) : resolve())));
-    return spawn('wsl.exe', [...NO_UBUNTU, 'sleep', 'infinity'], { windowsHide: true, stdio: 'ignore' });
+    spawn('wsl.exe', [...NO_UBUNTU, 'flock', '-n', '/run/phptypes-acordado', 'sleep', 'infinity'], { detached: true, windowsHide: true, stdio: 'ignore' }).unref();
 }
 
 module.exports = { Motor };

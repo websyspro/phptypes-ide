@@ -50,7 +50,7 @@ function maquina({ wsl = true, distro = false, motor = false, plataforma = 'win3
 async function canal() {
     // o "motor" é um programa que responde HTTP pela entrada e pela saída, como o dial-stdio
     const eco = "process.stdin.once('data', (d) => process.stdout.write('HTTP/1.1 200 OK\\r\\nContent-Length: 2\\r\\nConnection: close\\r\\n\\r\\nOK', () => process.exit()))";
-    const motor = new Motor({ abrir: () => spawn(process.execPath, ['-e', eco]), preparar: async () => ({ kill() {} }), nome: `phptypes-teste-${process.pid}` });
+    const motor = new Motor({ abrir: () => spawn(process.execPath, ['-e', eco]), preparar: async () => {}, nome: `phptypes-teste-${process.pid}` });
     const antes = process.env.DOCKER_HOST;
     await motor.ligar();
     assert.strictEqual(process.env.DOCKER_HOST, `npipe:////./pipe/phptypes-teste-${process.pid}`);
