@@ -797,14 +797,16 @@ const acoes = {
         return response === 0 ? bancos.rodarSql(id, base, sql) : null;
     },
     cancelarSql: (id, base) => bancos.cancelarSql(id, base),
-    lerRotas: (pasta) => rotas.ler(doProjeto(pasta).pasta),
-    guardarRotas: (pasta, lista) => rotas.guardar(doProjeto(pasta).pasta, lista),
-    enviarRota: (qual, rota) => {
-        const { pasta, execucao } = doProjeto(qual);
-        return rotas.enviar(pasta, rota, execucao.endereco ?? `http://localhost:${lerConfiguracao(pasta).porta}`);
+    lerRotas: () => rotas.ler(),
+    guardarRotas: (workspaces) => rotas.guardar(workspaces),
+    /** @param {?string} qual o projeto aberto, para os endereços que começam com "/" */
+    enviarRota: (workspace, rota, qual) => {
+        const aberto = qual ? doProjeto(qual) : null;
+        const servidor = aberto && (aberto.execucao.endereco ?? `http://localhost:${lerConfiguracao(aberto.pasta).porta}`);
+        return rotas.enviar(workspace, rota, servidor);
     },
-    cancelarRota: (pasta) => rotas.cancelar(doProjeto(pasta).pasta),
-    esquecerCookiesDasRotas: (pasta) => rotas.esquecerCookies(doProjeto(pasta).pasta),
+    cancelarRota: (workspace) => rotas.cancelar(workspace),
+    esquecerCookiesDasRotas: (workspace) => rotas.esquecerCookies(workspace),
     estadoDoDocker: (pasta) => docker.estado(doProjeto(pasta).pasta),
     adicionarAoDocker: (pasta, id) => docker.adicionar(doProjeto(pasta).pasta, ferramentaDoDocker(id)),
     iniciarNoDocker: (pasta, ids) => docker.iniciar(doProjeto(pasta).pasta, ids.map(ferramentaDoDocker)),

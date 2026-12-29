@@ -578,7 +578,6 @@ kbd { font: inherit; }
 #container-numeros dt { color: var(--fraco); }
 #container-numeros dd { margin: 0; user-select: text; }
 
-#rotas-projeto { flex: none; margin: 0 14px 8px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #rotas-lista { overflow: auto; }
 #rotas-vazio { margin: 0 14px; color: var(--fraco); }
 #rotas-vazio p { margin: 0 0 12px; }
@@ -695,3 +694,21 @@ kbd { font: inherit; }
 #criar-pagina #criar-porta, #criar-pagina #criar-interna { width: 110px; }
 #criar-pagina #criar-volume.atencao { color: var(--amarelo); }
 .container .novo-container:disabled { opacity: .35; }
+#rotas .no { display: flex; align-items: center; height: 30px; padding-right: 6px; }
+#rotas .no:hover { background: var(--realce); }
+#rotas .no[hidden] { display: none; }
+#rotas .no .ramo { display: flex; align-items: center; gap: 7px; flex: 1; min-width: 0; height: 100%; padding-left: 8px; text-align: left; }
+#rotas .no .ramo span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#rotas .no .ramo .desenho:first-child { width: 12px; height: 12px; transition: rotate .15s; }
+#rotas .no .ramo[aria-expanded="true"] .desenho:first-child { rotate: 90deg; }
+#rotas .workspace { border-top: 1px solid var(--linha); font-weight: 600; }
+#rotas .pasta .ramo { padding-left: 22px; }
+#rotas .no .icone { flex: none; width: 24px; height: 24px; opacity: 0; }
+#rotas .no:hover .icone, #rotas .no .icone:focus-visible { opacity: 1; }
+#rotas .escrevendo { padding: 0 8px; }
+#rotas .escrevendo.pasta { padding-left: 34px; }
+#rotas .escrevendo input { width: 100%; height: 24px; padding: 0 8px; font: inherit; font-weight: 400; color: inherit; background: var(--fundo); border: 1px solid var(--verde); border-radius: 4px; }
+#rotas .nada { margin: 4px 14px 8px 30px; color: var(--fraco); }
+#rotas .rota > button:first-child { padding-left: 34px; }
+/* A setinha das caixas de seleção: a do Windows fica colada na borda. O !important vence o "background" de cada caixa. */
+select { appearance: none; padding-right: 32px !important; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%23a4a9b3' stroke-width='1.6'%3E%3Cpath d='M1 1l4 4 4-4'/%3E%3C/svg%3E") !important; background-repeat: no-repeat !important; background-position: right 12px center !important; }

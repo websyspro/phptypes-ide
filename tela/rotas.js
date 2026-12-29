@@ -1,23 +1,34 @@
 'use strict';
-/* global ponte, $, criar, tentar, icone, monaco, mostrarFerramenta, projeto, projetos, voltarAoArquivo, deixarSo, desenharAbas, recado */
+/* global ponte, $, criar, tentar, icone, monaco, mostrarFerramenta, projeto, voltarAoArquivo, deixarSo, desenharAbas, recado, pedirNome, abrirMenuEm, confirmar */
 
 const PAUSA_DA_ROTA = 500; // salva quando a pessoa para de escrever
 const LINGUA_DA_RESPOSTA = [[/json/i, 'json'], [/html/i, 'html'], [/xml/i, 'xml'], [/javascript/i, 'javascript'], [/css/i, 'css']];
 
-/** pasta => as rotas dela, como principal/rotas.js as guarda */
-const rotas = new Map();
-/** pasta => o id da rota escolhida */
-const escolhidas = new Map();
+let workspaces = null; // [{ id, nome, pastas: [{ id, nome, rotas }] }], como principal/rotas.js os guarda
+let escolhida = null; // o id da rota na aba
+const fechados = new Set(); // workspaces e pastas recolhidos
 /** id => a última resposta, { erro } ou { enviando: true } */
 const respostas = new Map();
 let abaDasRotas = false; // a aba continua quando outra fica na frente
 let editorDoCorpo = null;
 let editorDaResposta = null;
 let mostrandoRota = false; // a tela está sendo preenchida: nada disso é mudança da pessoa
-const porSalvar = new Map(); // pasta => a espera para salvar
+let porSalvar = null; // a espera para salvar
 
-const rotasDaqui = () => rotas.get(projeto?.pasta) ?? [];
-const rotaEscolhida = () => rotasDaqui().find((r) => r.id === escolhidas.get(projeto?.pasta)) ?? null;
+/** Onde a rota está. @returns {?{ workspace: object, pasta: object, rota: object }} */
+function achar(id) {
+    for (const workspace of workspaces ?? []) {
+        for (const pasta of workspace.pastas) {
+            const rota = pasta.rotas.find((r) => r.id === id);
+            if (rota) {
+                return { workspace, pasta, rota };
+            }
+        }
+    }
+    return null;
+}
+
+const rotaEscolhida = () => achar(escolhida)?.rota ?? null;
 const nomeDaRota = ({ nome, endereco }) => nome || endereco || 'Rota nova';
 
 function abrirRotas() {
@@ -27,18 +38,14 @@ function abrirRotas() {
     mostrarFerramenta('rotas');
     return tentar(async () => {
         await carregarRotas();
-        rotasDaqui().length > 0 && mostrarRotas(true);
+        rotaEscolhida() && mostrarRotas(true);
     });
 }
 
 async function carregarRotas() {
-    const { pasta } = projeto;
-    if (!rotas.has(pasta)) {
-        const lidas = await ponte.lerRotas(pasta);
-        rotas.has(pasta) || rotas.set(pasta, lidas);
-    }
-    if (rotaEscolhida() === null) {
-        escolhidas.set(projeto.pasta, rotasDaqui()[0]?.id);
+    if (workspaces === null) {
+        const lidos = await ponte.lerRotas();
+        workspaces ??= lidos;
     }
     desenharRotas();
 }
@@ -60,74 +67,174 @@ function fecharRotas() {
     voltarAoArquivo();
 }
 
-/** O projeto da janela mudou. */
+/** O projeto da janela mudou. As rotas são as mesmas em todos. */
 function atualizarRotas() {
     if (projeto === null) {
         abaDasRotas && fecharRotas();
         return;
     }
-    tentar(async () => {
-        await carregarRotas();
-        if (rotaEscolhida() === null) {
-            abaDasRotas && fecharRotas();
-        } else if (!$('rota-pagina').hidden) {
-            mostrarRota();
-        }
-    });
+    tentar(carregarRotas);
 }
 
 // ---------- Lista ----------
 
-function desenharRotas() {
-    $('rotas-projeto').textContent = projeto.nome;
-    $('rotas-vazio').hidden = rotasDaqui().length > 0;
-    $('rotas-cookies').hidden = rotasDaqui().length === 0;
-    $('rotas-lista').replaceChildren(...rotasDaqui().map((rota) => {
-        const escolher = criar('button', { onclick: () => { escolhidas.set(projeto.pasta, rota.id); desenharRotas(); mostrarRotas(true); }, title: `${rota.metodo} ${rota.endereco}` },
-            criar('b', { className: rota.metodo, textContent: rota.metodo }), criar('span', { textContent: nomeDaRota(rota) }));
-        const excluir = criar('button', { className: 'icone', title: 'Excluir rota', onclick: () => excluirRota(rota) }, icone('fechar'));
-        excluir.setAttribute('aria-label', `Excluir ${nomeDaRota(rota)}`);
-        const linha = criar('div', { className: 'rota' }, escolher, excluir);
-        linha.classList.toggle('ativo', rota === rotaEscolhida());
-        return linha;
-    }));
+function botaoDeIcone(desenho, titulo, aoClicar, classe = '') {
+    const botao = criar('button', { className: `icone ${classe}`, title: titulo, onclick: aoClicar }, icone(desenho));
+    botao.setAttribute('aria-label', titulo);
+    return botao;
 }
 
-function novaRota() {
-    if (!rotas.has(projeto?.pasta)) {
-        return; // ainda não leu as guardadas
+/** Uma linha que abre e fecha: um workspace ou uma pasta. */
+function ramo(classe, item, desenho, botoes) {
+    const aberto = !fechados.has(item.id);
+    const nome = criar('button', { className: 'ramo', title: item.nome, onclick: () => {
+        aberto ? fechados.add(item.id) : fechados.delete(item.id);
+        desenharRotas();
+    } }, icone('lado'), ...(desenho ? [icone(desenho)] : []), criar('span', { textContent: item.nome }));
+    nome.setAttribute('aria-expanded', aberto);
+    const linha = criar('div', { className: `no ${classe}` }, nome, ...botoes);
+    linha.dataset.id = item.id;
+    return linha;
+}
+
+function linhaDaRota(rota) {
+    const escolher = criar('button', { onclick: () => abrirRota(rota), title: `${rota.metodo} ${rota.endereco}` },
+        criar('b', { className: rota.metodo, textContent: rota.metodo }), criar('span', { textContent: nomeDaRota(rota) }));
+    const linha = criar('div', { className: 'rota' }, escolher, botaoDeIcone('fechar', `Excluir ${nomeDaRota(rota)}`, () => excluirRota(rota)));
+    linha.classList.toggle('ativo', rota.id === escolhida);
+    return linha;
+}
+
+/** O menu dos três pontos, embaixo do botão. */
+const maisOpcoes = (nome, itens) => botaoDeIcone('pontos', `Mais opções de ${nome}`, (e) => {
+    const { left, bottom } = e.currentTarget.getBoundingClientRect();
+    e.stopPropagation();
+    abrirMenuEm(left, bottom, itens);
+});
+
+function desenharRotas() {
+    if (workspaces === null) {
+        return;
     }
-    const rota = { id: crypto.randomUUID(), nome: '', metodo: 'GET', endereco: '/', token: '', cabecalhos: [], tipo: 'nenhum', corpo: '', campos: [] };
-    rotasDaqui().push(rota);
-    escolhidas.set(projeto.pasta, rota.id);
-    guardarRotas();
+    $('rotas-vazio').hidden = workspaces.length > 0;
+    $('rotas-cookies').hidden = achar(escolhida) === null;
+    $('rotas-lista').replaceChildren(...workspaces.flatMap((workspace) => [
+        ramo('workspace', workspace, null, [
+            botaoDeIcone('novaPasta', `Nova pasta em ${workspace.nome}`, () => novaPasta(workspace)),
+            maisOpcoes(workspace.nome, [['Renomear', () => renomearNasRotas(workspace)], ['Excluir', () => tentar(() => excluirWorkspace(workspace))]]),
+        ]),
+        ...(fechados.has(workspace.id) ? [] : workspace.pastas.length === 0 ? [criar('p', { className: 'nada', textContent: 'Crie uma pasta para as rotas.' })]
+            : workspace.pastas.flatMap((pasta) => [
+                ramo('pasta', pasta, 'pasta', [
+                    botaoDeIcone('mais', `Nova rota em ${pasta.nome}`, () => novaRota(pasta), 'nova-rota'),
+                    maisOpcoes(pasta.nome, [['Renomear', () => renomearNasRotas(pasta)], ['Excluir', () => tentar(() => excluirPasta(workspace, pasta))]]),
+                ]),
+                ...(fechados.has(pasta.id) ? [] : pasta.rotas.map(linhaDaRota)),
+            ])),
+    ]));
+}
+
+/** Um campo na própria lista pede o nome. Vazio ou Esc: nada acontece. */
+function pedirNaLista(depoisDe, classe, valor, responder) {
+    const campo = criar('input', { value: valor, spellcheck: false, placeholder: 'Nome' });
+    campo.setAttribute('aria-label', 'Nome');
+    const linha = criar('div', { className: `no escrevendo ${classe}` }, campo);
+    depoisDe ? depoisDe.after(linha) : $('rotas-lista').append(linha);
+    $('rotas-vazio').hidden = true;
+    pedirNome(campo, async (nome) => {
+        nome && responder(nome);
+        desenharRotas();
+    });
+    campo.focus();
+    campo.select();
+}
+
+const linhaNaLista = (id) => [...$('rotas-lista').children].find((l) => l.dataset.id === id);
+
+function novoWorkspace() {
+    if (workspaces === null) {
+        return; // ainda não leu os guardados
+    }
+    pedirNaLista(null, 'workspace', '', (nome) => {
+        workspaces.push({ id: crypto.randomUUID(), nome, pastas: [] });
+        guardarRotas();
+    });
+}
+
+function novaPasta(workspace) {
+    fechados.delete(workspace.id);
+    desenharRotas();
+    pedirNaLista(linhaNaLista(workspace.id), 'pasta', '', (nome) => {
+        workspace.pastas.push({ id: crypto.randomUUID(), nome, rotas: [] });
+        guardarRotas();
+    });
+}
+
+function renomearNasRotas(item) {
+    const linha = linhaNaLista(item.id);
+    pedirNaLista(linha, linha.classList.contains('pasta') ? 'pasta' : 'workspace', item.nome, (nome) => {
+        item.nome = nome;
+        guardarRotas();
+    });
+    linha.hidden = true;
+}
+
+function abrirRota(rota) {
+    escolhida = rota.id;
+    desenharRotas();
     mostrarRotas(true);
+}
+
+function novaRota(pasta) {
+    const rota = { id: crypto.randomUUID(), nome: '', metodo: 'GET', endereco: '/', token: '', cabecalhos: [], tipo: 'nenhum', corpo: '', campos: [] };
+    pasta.rotas.push(rota);
+    fechados.delete(pasta.id);
+    abrirRota(rota);
+    guardarRotas();
     $('rota-endereco').focus();
     $('rota-endereco').select();
 }
 
-function excluirRota(rota) {
-    const { pasta } = projeto;
-    const lista = rotasDaqui();
-    const lugar = lista.indexOf(rota);
-    lista.splice(lugar, 1);
-    if (rotaEscolhida() === null) {
-        escolhidas.set(pasta, (lista[lugar] ?? lista[lugar - 1])?.id);
+/** Depois de tirar algo: se a rota da aba foi junto, a aba fecha. */
+function depoisDeTirar() {
+    if (achar(escolhida) === null) {
+        escolhida = null;
+        abaDasRotas && fecharRotas();
     }
     guardarRotas();
-    rotaEscolhida() === null ? abaDasRotas && fecharRotas() : mostrarRota();
+}
+
+function excluirRota(rota) {
+    const { pasta } = achar(rota.id);
+    const lugar = pasta.rotas.indexOf(rota);
+    pasta.rotas.splice(lugar, 1);
+    depoisDeTirar();
     recado(`"${nomeDaRota(rota)}" foi excluída.`, [{ nome: 'Desfazer', fazer: () => {
-        lista.splice(lugar, 0, rota);
-        guardarRotas(pasta);
+        pasta.rotas.splice(lugar, 0, rota);
+        guardarRotas();
     } }]);
 }
 
-/** Guarda já a lista de um projeto. */
-function guardarRotas(pasta = projeto.pasta) {
-    clearTimeout(porSalvar.get(pasta));
-    porSalvar.delete(pasta);
-    projeto && desenharRotas();
-    return tentar(() => ponte.guardarRotas(pasta, rotas.get(pasta)));
+async function excluirPasta(workspace, pasta) {
+    if (await confirmar({ titulo: `Excluir a pasta ${pasta.nome}?`, texto: `As rotas dela (${pasta.rotas.length}) são apagadas junto.`, botao: 'Excluir' })) {
+        workspace.pastas.splice(workspace.pastas.indexOf(pasta), 1);
+        depoisDeTirar();
+    }
+}
+
+async function excluirWorkspace(workspace) {
+    if (await confirmar({ titulo: `Excluir o workspace ${workspace.nome}?`, texto: 'As pastas e as rotas dele são apagadas junto.', botao: 'Excluir' })) {
+        workspaces.splice(workspaces.indexOf(workspace), 1);
+        depoisDeTirar();
+    }
+}
+
+/** Guarda já tudo. */
+function guardarRotas() {
+    clearTimeout(porSalvar);
+    porSalvar = null;
+    desenharRotas();
+    return tentar(() => ponte.guardarRotas(workspaces));
 }
 
 /** A pessoa mudou alguma coisa na rota que está na tela. */
@@ -135,14 +242,13 @@ function mudouRota(mudancas) {
     if (mostrandoRota || rotaEscolhida() === null) {
         return;
     }
-    const { pasta } = projeto;
     Object.assign(rotaEscolhida(), mudancas);
-    clearTimeout(porSalvar.get(pasta));
-    porSalvar.set(pasta, setTimeout(() => guardarRotas(pasta), PAUSA_DA_ROTA));
+    clearTimeout(porSalvar);
+    porSalvar = setTimeout(guardarRotas, PAUSA_DA_ROTA);
 }
 
 /** Ao fechar a IDE. */
-const salvarRotas = () => Promise.all([...porSalvar.keys()].map((pasta) => guardarRotas(pasta)));
+const salvarRotas = async () => porSalvar !== null && guardarRotas();
 
 // ---------- A rota ----------
 
@@ -211,15 +317,15 @@ function desenharPares(id, pares, chave) {
 }
 
 async function enviarRota() {
-    const rota = rotaEscolhida();
-    if (rota === null || respostas.get(rota.id)?.enviando) {
+    const achada = achar(escolhida);
+    if (achada === null || respostas.get(achada.rota.id)?.enviando) {
         return;
     }
-    const { pasta } = projeto;
+    const { workspace, rota } = achada;
     respostas.set(rota.id, { enviando: true });
     mostrarResposta();
-    porSalvar.has(pasta) && guardarRotas(pasta);
-    const resposta = await ponte.enviarRota(pasta, rota).catch((e) => ({ erro: e.message }));
+    porSalvar !== null && guardarRotas();
+    const resposta = await ponte.enviarRota(workspace.id, rota, projeto?.pasta ?? null).catch((e) => ({ erro: e.message }));
     respostas.set(rota.id, resposta);
     rota === rotaEscolhida() && mostrarResposta();
 }
@@ -296,11 +402,11 @@ function ligarPartes(grupo) {
 }
 
 function ligarRotas() {
-    $('rotas-nova').onclick = novaRota;
-    $('rotas-primeira').onclick = novaRota;
+    $('rotas-nova').onclick = novoWorkspace;
+    $('rotas-primeira').onclick = novoWorkspace;
     $('rotas-cookies').onclick = () => tentar(async () => {
-        await ponte.esquecerCookiesDasRotas(projeto.pasta);
-        recado('Os cookies deste projeto foram esquecidos. As rotas saíram das contas.');
+        await ponte.esquecerCookiesDasRotas(achar(escolhida).workspace.id);
+        recado('Os cookies deste workspace foram esquecidos. As rotas saíram das contas.');
     });
     for (const [id, campo] of [['rota-nome', 'nome'], ['rota-metodo', 'metodo'], ['rota-endereco', 'endereco'], ['rota-token', 'token'], ['rota-tipo', 'tipo']]) {
         $(id).oninput = () => {
@@ -313,7 +419,7 @@ function ligarRotas() {
         $('rota-token').type = mostrar ? 'text' : 'password';
         $('rota-ver-token').setAttribute('aria-pressed', mostrar);
     };
-    $('rota-enviar').onclick = () => (respostas.get(rotaEscolhida().id)?.enviando ? tentar(() => ponte.cancelarRota(projeto.pasta)) : tentar(enviarRota));
+    $('rota-enviar').onclick = () => (respostas.get(rotaEscolhida().id)?.enviando ? tentar(() => ponte.cancelarRota(achar(escolhida).workspace.id)) : tentar(enviarRota));
     // Só nesta página: no editor, o Ctrl+Enter abre uma linha.
     $('rota-pagina').addEventListener('keydown', (e) => {
         if (e.key === 'Enter' && (e.ctrlKey || e.target === $('rota-endereco'))) {

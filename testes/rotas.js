@@ -62,12 +62,20 @@ async function testar(tela) {
         }
         return js("({ status: $('resposta-status').textContent, texto: editorDaResposta.getModel()?.getValue() ?? '', aviso: $('resposta-aviso').textContent, numeros: $('resposta-numeros').textContent, cabecalhos: $('resposta-cabecalhos').innerText || $('resposta-cabecalhos').textContent })");
     };
-    const guardadas = () => js('ponte.lerRotas(projeto.pasta)');
+    const guardadas = () => js('ponte.lerRotas().then((w) => w[0].pastas[0].rotas)');
+    const nomear = (nome) => js(`{ const c = document.querySelector('#rotas .escrevendo input'); c.value = ${JSON.stringify(nome)}; c.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); }`);
+    const novaRotaNaPasta = () => js("document.querySelector('#rotas .nova-rota').click()");
 
     await ate('abre', '!!editor && projeto !== null');
     await js("document.querySelector('[data-ferramenta=rotas]').click()");
-    await ate('começa sem rotas', "!$('rotas-vazio').hidden && $('rota-pagina').hidden");
+    await ate('começa sem workspace', "!$('rotas-vazio').hidden && $('rota-pagina').hidden");
     await js("$('rotas-primeira').click()");
+    await nomear('Minha API');
+    await ate('cria o workspace, que pede uma pasta', "document.querySelector('#rotas .workspace span')?.textContent === 'Minha API' && !!document.querySelector('#rotas .nada')");
+    await js("document.querySelector('#rotas .workspace .icone').click()");
+    await nomear('Livros');
+    await ate('cria a pasta', "document.querySelector('#rotas .pasta span')?.textContent === 'Livros'");
+    await novaRotaNaPasta();
     await ate('cria a primeira', "!$('rota-pagina').hidden && document.activeElement === $('rota-endereco')");
 
     let r = await enviar('/livros');
@@ -85,7 +93,7 @@ async function testar(tela) {
     console.log('ok arruma o JSON sem mudar os números');
 
     // Pedido com tudo
-    await js("$('rotas-nova').click()");
+    await novaRotaNaPasta();
     await por('rota-nome', 'Criar livro');
     await por('rota-token', 'segredo-123');
     await par('rota-cabecalhos', 0, 'X-Loja', 'centro');
@@ -108,7 +116,7 @@ async function testar(tela) {
     console.log('ok os outros métodos');
 
     // Respostas de todo tipo
-    await js("$('rotas-nova').click()");
+    await novaRotaNaPasta();
     assert.match((await enviar('/quem')).texto, /ninguem/);
     await enviar('/entrar');
     assert.match((await enviar('/quem')).texto, /ana/);
@@ -160,11 +168,26 @@ async function testar(tela) {
     await pausa(200);
     assert.strictEqual((await guardadas()).length, 3);
 
-    // Cada projeto com as suas
+    // As rotas não são do projeto
     await js(`abrirPasta(${JSON.stringify(outra)})`);
-    await ate('o outro projeto não tem rotas', "projeto.nome === 'outra' && !$('rotas-vazio').hidden && $('rota-pagina').hidden");
-    await js("$('rotas-primeira').click(); document.querySelector('.aba.ativa .fechar').click()");
-    await ate('fecha a aba', "$('rota-pagina').hidden && !abaDasRotas");
+    await ate('o outro projeto vê as mesmas', "projeto.nome === 'outra' && document.querySelectorAll('.rota').length === 3");
+    await foto('91-rotas-workspaces');
+
+    // Excluir a pasta pergunta antes
+    await js("document.querySelector('#rotas .pasta [title^=Mais]').click()");
+    await js("[...document.querySelectorAll('#menu button')].find((b) => b.textContent.includes('Excluir')).click()");
+    await ate('pergunta antes de excluir a pasta', "$('confirmacao').open && $('confirmacao-titulo').textContent === 'Excluir a pasta Livros?'");
+    await js("$('confirmacao-ok').click()");
+    await ate('exclui a pasta e fecha a aba', "document.querySelectorAll('.rota').length === 0 && $('rota-pagina').hidden && !abaDasRotas");
+
+    // As rotas que eram de um projeto viram um workspace
+    const { Rotas } = require('../principal/rotas');
+    const arquivo = path.join(base, 'antigas.json');
+    const cofre = { encryptString: (t) => Buffer.from(t), decryptString: (d) => d.toString(), isEncryptionAvailable: () => true };
+    fs.writeFileSync(arquivo, JSON.stringify({ [loja]: Buffer.from(JSON.stringify([{ id: '1', metodo: 'GET', endereco: '/a' }])).toString('base64') }));
+    const [antigo] = new Rotas(() => arquivo, cofre).ler();
+    assert.deepStrictEqual([antigo.nome, antigo.pastas[0].nome, antigo.pastas[0].rotas[0].endereco], ['loja', 'Rotas', '/a']);
+    console.log('ok as rotas antigas viram um workspace');
 }
 
 const limite = setTimeout(() => terminar(new Error('demorou demais')), 80_000);

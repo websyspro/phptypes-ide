@@ -1,7 +1,8 @@
 'use strict';
 
 const fs = require('fs');
-const { createHash } = require('crypto');
+const path = require('path');
+const { createHash, randomUUID } = require('crypto');
 const { net, session } = require('electron');
 
 const METODOS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'];
@@ -9,6 +10,7 @@ const TIPOS = { json: 'application/json', formulario: 'application/x-www-form-ur
 const NOME_DE_CABECALHO = /^[!#$%&'*+.^_`|~\w-]+$/;
 const LIMITE = 5 * 1024 * 1024; // o que a tela mostra de uma resposta
 const ESPERA = 60_000;
+const WORKSPACES = '*workspaces'; // não é nome de pasta, e não se confunde com as chaves antigas
 const FALHAS = {
     ERR_NAME_NOT_RESOLVED: 'Não achei este servidor. Confira o endereço e a internet.',
     ERR_INTERNET_DISCONNECTED: 'O computador está sem internet.',
@@ -18,7 +20,7 @@ const FALHAS = {
     ERR_UNSAFE_PORT: 'Esta porta é reservada para outro uso, e o pedido não foi enviado.',
 };
 
-/** As rotas que a pessoa testa. Ficam fora do projeto e cifradas, porque têm tokens. */
+/** Os workspaces, com as pastas e as rotas. Não são de um projeto, e ficam cifrados, porque têm tokens. */
 class Rotas {
     /**
      * @param {() => string} caminho
@@ -26,19 +28,14 @@ class Rotas {
      */
     constructor(caminho, cofre) {
         Object.assign(this, { caminho, cofre });
-        this.andamento = new Map(); // pasta => cancela o pedido
+        this.andamento = new Map(); // workspace => cancela o pedido
     }
 
     get guardadas() {
         return fs.existsSync(this.caminho()) ? JSON.parse(fs.readFileSync(this.caminho(), 'utf8')) : {};
     }
 
-    /** @returns {object[]} */
-    ler(pasta) {
-        const cifrado = this.guardadas[pasta];
-        if (cifrado === undefined) {
-            return [];
-        }
+    decifrar(cifrado) {
         try {
             return JSON.parse(this.cofre.decryptString(Buffer.from(cifrado, 'base64')));
         } catch {
@@ -46,22 +43,35 @@ class Rotas {
         }
     }
 
-    guardar(pasta, rotas) {
+    /** @returns {{ id: string, nome: string, pastas: { id: string, nome: string, rotas: object[] }[] }[]} */
+    ler() {
+        const { [WORKSPACES]: cifrado, ...porProjeto } = this.guardadas;
+        if (cifrado !== undefined) {
+            return this.decifrar(cifrado);
+        }
+        // As rotas do tempo em que eram de cada projeto viram um workspace com o nome dele. As originais ficam no arquivo.
+        return Object.entries(porProjeto).map(([pasta, rotas]) => ({ pasta, rotas: this.decifrar(rotas) })).filter(({ rotas }) => rotas.length > 0)
+            .map(({ pasta, rotas }) => ({ id: randomUUID(), nome: path.basename(pasta), pastas: [{ id: randomUUID(), nome: 'Rotas', rotas }] }));
+    }
+
+    guardar(workspaces) {
         if (!this.cofre.isEncryptionAvailable()) {
             throw new Error('O Windows não deixou cifrar as rotas. Nada foi salvo.');
         }
-        const todas = { ...this.guardadas, [pasta]: this.cofre.encryptString(JSON.stringify(rotas.map(conferir))).toString('base64') };
+        const limpos = workspaces.map((w) => ({ id: String(w.id), nome: String(w.nome), pastas: w.pastas.map((p) => ({ id: String(p.id), nome: String(p.nome), rotas: p.rotas.map(conferir) })) }));
+        const todas = { ...this.guardadas, [WORKSPACES]: this.cofre.encryptString(JSON.stringify(limpos)).toString('base64') };
         fs.writeFileSync(`${this.caminho()}.novo`, JSON.stringify(todas, null, 2));
         fs.renameSync(`${this.caminho()}.novo`, this.caminho());
     }
 
     /**
      * Faz o pedido como ele está, sem seguir redirecionamentos.
-     * @param {string} servidor o endereço do projeto, para as rotas que começam com "/"
+     * @param {string} workspace cada um tem os seus cookies
+     * @param {?string} servidor o endereço do projeto aberto, para as rotas que começam com "/"
      * @returns {Promise<{ cancelado: true }|{ status: number, nome: string, tempo: number, tamanho: number, tipo: string, cabecalhos: string[][], texto: ?string, cortado: boolean, para: ?string, url: string }>}
      */
-    async enviar(pasta, pedido, servidor) {
-        if (this.andamento.has(pasta)) {
+    async enviar(workspace, pedido, servidor) {
+        if (this.andamento.has(workspace)) {
             throw new Error('O pedido anterior ainda não terminou.');
         }
         const rota = conferir(pedido);
@@ -69,10 +79,10 @@ class Rotas {
         const { cabecalhos, corpo } = montar(rota);
         const inicio = performance.now();
         let parou = null;
-        const pedir = net.request({ method: rota.metodo, url, session: sessaoDe(pasta), useSessionCookies: true, redirect: 'manual', cache: 'no-store' });
+        const pedir = net.request({ method: rota.metodo, url, session: sessaoDe(workspace), useSessionCookies: true, redirect: 'manual', cache: 'no-store' });
         const parar = (motivo) => { parou ??= motivo; pedir.abort(); };
         const relogio = setTimeout(() => parar('demora'), ESPERA);
-        this.andamento.set(pasta, () => parar('pessoa'));
+        this.andamento.set(workspace, () => parar('pessoa'));
         try {
             for (const [nome, valor] of cabecalhos) {
                 pedir.setHeader(nome, valor);
@@ -86,21 +96,21 @@ class Rotas {
             throw new Error(parou === 'demora' ? 'O servidor não respondeu em 1 minuto.' : explicar(e, doProjeto));
         } finally {
             clearTimeout(relogio);
-            this.andamento.delete(pasta);
+            this.andamento.delete(workspace);
         }
     }
 
-    cancelar(pasta) {
-        this.andamento.get(pasta)?.();
+    cancelar(workspace) {
+        this.andamento.get(workspace)?.();
     }
 
-    esquecerCookies(pasta) {
-        return sessaoDe(pasta).clearStorageData();
+    esquecerCookies(workspace) {
+        return sessaoDe(workspace).clearStorageData();
     }
 }
 
-/** Cada projeto tem os seus cookies, só na memória: fechou a IDE, saiu das contas. */
-const sessaoDe = (pasta) => session.fromPartition(`rotas-${createHash('sha256').update(pasta).digest('hex').slice(0, 16)}`, { cache: false });
+/** Cada workspace tem os seus cookies, só na memória: fechou a IDE, saiu das contas. */
+const sessaoDe = (workspace) => session.fromPartition(`rotas-${createHash('sha256').update(String(workspace)).digest('hex').slice(0, 16)}`, { cache: false });
 
 /** Só o que a IDE conhece, no formato certo. */
 function conferir({ id, nome, metodo, endereco, token, cabecalhos, tipo, corpo, campos }) {
@@ -118,6 +128,9 @@ function conferir({ id, nome, metodo, endereco, token, cabecalhos, tipo, corpo, 
 function enderecoDe(texto, servidor) {
     const completo = /^localhost(?=[:/?]|$)/i.test(texto) ? `http://${texto}` : texto;
     const doProjeto = !/^[a-z][a-z\d+.-]*:\/\//i.test(completo);
+    if (doProjeto && !servidor) {
+        throw new Error('Sem um projeto aberto, escreva o endereço completo, como http://localhost:8000/livros.');
+    }
     const inteiro = doProjeto ? servidor + (completo.startsWith('/') ? '' : '/') + completo : completo;
     if (!URL.canParse(inteiro) || !/^https?:$/.test(new URL(inteiro).protocol)) {
         throw new Error('Este endereço não funciona. Use algo como /livros ou https://exemplo.com/livros.');
