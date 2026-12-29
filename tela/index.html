@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; connect-src 'self'; worker-src 'self' blob:">
 <title>PHPTypes</title>
+<link rel="stylesheet" href="/xterm/xterm/css/xterm.css">
 <link rel="stylesheet" href="estilo.css">
 </head>
 <body>
@@ -126,13 +127,47 @@
    <section id="docker" hidden>
     <div class="titulo">
       <span>Docker</span>
+      <button id="docker-adicionar" class="icone" title="Ferramentas para o projeto" aria-label="Ferramentas para o projeto"><span data-icone="mais"></span></button>
       <button id="docker-atualizar" class="icone" title="Atualizar" aria-label="Atualizar"><span data-icone="recarregar"></span></button>
     </div>
-    <p id="docker-projeto"></p>
-    <p id="docker-recado" role="status"></p>
-    <div id="docker-lista"></div>
-    <p id="docker-vazio" hidden>Nenhuma ferramenta neste projeto. Escolha uma ao lado.</p>
-    <button id="docker-todos" class="botao" hidden></button>
+    <p id="containers-recado" role="status"></p>
+    <div id="docker-listas">
+      <div class="grupo-docker aberto" data-grupo="containers">
+        <h2><button aria-expanded="true" aria-controls="dobra-containers"><span data-icone="lado"></span>Container</button></h2>
+        <div class="dobra" id="dobra-containers"><div>
+          <div id="containers-lista"></div>
+          <p id="containers-vazio" hidden>Nenhum container nesta máquina.</p>
+        </div></div>
+      </div>
+      <div class="grupo-docker" data-grupo="imagens">
+        <h2><button aria-expanded="false" aria-controls="dobra-imagens"><span data-icone="lado"></span>Imagens</button></h2>
+        <div class="dobra" id="dobra-imagens"><div>
+          <div id="imagens-lista"></div>
+          <p id="imagens-vazio" hidden>Nenhuma imagem baixada.</p>
+        </div></div>
+      </div>
+      <div class="grupo-docker" data-grupo="volumes">
+        <h2><button aria-expanded="false" aria-controls="dobra-volumes"><span data-icone="lado"></span>Volumes</button></h2>
+        <div class="dobra" id="dobra-volumes"><div>
+          <div id="volumes-lista"></div>
+          <p id="volumes-vazio" hidden>Nenhum volume.</p>
+        </div></div>
+      </div>
+      <div class="grupo-docker" data-grupo="builds">
+        <h2><button aria-expanded="false" aria-controls="dobra-builds"><span data-icone="lado"></span>Builds</button></h2>
+        <div class="dobra" id="dobra-builds"><div>
+          <div id="builds-lista"></div>
+          <p id="builds-vazio" hidden>Nenhum build no histórico.</p>
+        </div></div>
+      </div>
+      <div class="grupo-docker" data-grupo="cache">
+        <h2><button aria-expanded="false" aria-controls="dobra-cache"><span data-icone="lado"></span>Cache de build</button></h2>
+        <div class="dobra" id="dobra-cache"><div>
+          <div id="cache-lista"></div>
+          <p id="cache-vazio" hidden>O cache está vazio.</p>
+        </div></div>
+      </div>
+    </div>
     <div id="docker-ligado" hidden><i></i><span></span><button id="docker-abrir" class="botao link">Abrir</button></div>
    </section>
   </aside>
@@ -244,10 +279,60 @@
         <div id="sql-resultado" role="status"></div>
       </section>
       <section id="docker-pagina" aria-label="Docker do projeto" hidden>
+        <p id="docker-projeto"></p>
+        <p id="docker-recado" role="status"></p>
         <p id="docker-andamento" role="status" hidden></p>
+        <div id="docker-lista"></div>
+        <p id="docker-vazio" hidden>Nenhuma ferramenta neste projeto. Escolha uma abaixo.</p>
+        <button id="docker-todos" class="botao" hidden></button>
         <div id="docker-ficha" hidden></div>
         <div id="docker-catalogo"><h2>Ferramentas para o projeto</h2><div></div></div>
       </section>
+      <section id="container-pagina" aria-label="Container" hidden>
+        <header><h2 id="container-nome"></h2><small id="container-onde"></small></header>
+        <p id="container-aviso" role="status"></p>
+        <pre id="container-log" tabindex="0" hidden></pre>
+        <dl id="container-numeros" hidden></dl>
+      </section>
+      <section id="envio-pagina" aria-labelledby="envio-titulo" hidden>
+        <form>
+          <h1 id="envio-titulo"></h1>
+          <fieldset>
+            <span class="rotulo">Arquivos</span>
+            <div id="envio-escolha">
+              <button type="button" id="envio-escolher" class="botao"><span data-icone="publicar"></span>Arquivos</button>
+              <small id="envio-arquivos"></small>
+            </div>
+            <span class="rotulo">Pasta</span>
+            <div class="navegador">
+              <input type="hidden" id="envio-pasta">
+              <nav id="envio-trilha" class="trilha" aria-label="Caminho no container"></nav>
+              <div id="envio-pastas" class="itens-do-container" role="group" aria-label="Diretórios do container"></div>
+              <small>Clique para entrar em um diretório. Um arquivo com o mesmo nome é substituído.</small>
+            </div>
+          </fieldset>
+          <footer><p id="envio-aviso" role="status"></p><progress id="envio-barra" max="100" value="0" aria-label="Andamento do envio" hidden></progress><button type="button" id="envio-cancelar" class="botao">Cancelar</button><button id="envio-enviar" class="botao principal">Enviar</button></footer>
+        </form>
+      </section>
+      <section id="files-pagina" aria-labelledby="files-titulo" hidden>
+        <form>
+          <h1 id="files-titulo"></h1>
+          <fieldset>
+            <span class="rotulo">Pasta</span>
+            <div class="navegador">
+              <input type="hidden" id="files-pasta">
+              <div class="caminho">
+                <nav id="files-trilha" class="trilha" aria-label="Caminho no container"></nav>
+                <button type="button" id="files-atualizar" class="icone" title="Atualizar a lista" aria-label="Atualizar a lista"><span data-icone="recarregar"></span></button>
+              </div>
+              <div id="files-lista" class="itens-do-container" role="group" aria-label="Arquivos do container"></div>
+              <small>Clique para entrar em um diretório.</small>
+            </div>
+          </fieldset>
+          <footer><button type="button" id="files-fechar" class="botao">Fechar</button></footer>
+        </form>
+      </section>
+      <section id="exec-pagina" aria-label="Terminal do container" hidden></section>
       <section id="composer" aria-label="Pacotes do Composer" hidden>
         <form id="procura">
           <input id="busca" type="search" placeholder="Procurar pacotes, como monolog" aria-label="Procurar pacotes" spellcheck="false" autocomplete="off">
@@ -465,6 +550,8 @@
 
 <footer id="rodape"><button id="resumo" hidden></button><button id="endereco" title="Mostrar a página" hidden></button><span id="rodando"></span><span class="espaco"></span><span id="posicao"></span><span id="linguagem"></span></footer>
 <div id="recados" role="status" aria-live="polite"></div>
+<script src="/xterm/xterm/lib/xterm.js"></script>
+<script src="/xterm/addon-fit/lib/addon-fit.js"></script>
 <script src="/monaco/vs/loader.js"></script>
 <script src="icones.js"></script>
 <script src="app.js"></script>
@@ -472,6 +559,8 @@
 <script src="conteudo.js"></script>
 <script src="git.js"></script>
 <script src="docker.js"></script>
+<script src="containers.js"></script>
+<script src="exec.js"></script>
 <script src="rotas.js"></script>
 <script src="bancos.js"></script>
 <script src="composer.js"></script>

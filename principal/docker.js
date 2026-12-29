@@ -79,6 +79,11 @@ class Docker {
         this.ocupado = new Set(); // pastas com uma mudança em andamento
     }
 
+    /** @returns {?string} o docker desta máquina */
+    programa() {
+        return acharDocker();
+    }
+
     /** O que a tela mostra. */
     async estado(pasta) {
         const catalogo = Object.entries(FERRAMENTAS).map(([id, { nome, grupo, precisa }]) => ({ id, nome, grupo, precisa: precisa ? FERRAMENTAS[precisa].nome : null }));
@@ -225,12 +230,12 @@ class Docker {
     }
 
     /** @returns {Promise<{ codigo: number, saida: string, texto: string }>} */
-    executar(argumentos, pasta, timeout, aoEscrever = () => {}) {
+    executar(argumentos, pasta, timeout, aoEscrever = () => {}, entrada = null, signal = undefined) {
         return new Promise((resolve) => {
             // Uma variável do Windows com o mesmo nome valeria mais que a do .env.
-            const doEnv = lerDoProjeto(pasta);
+            const doEnv = pasta ? lerDoProjeto(pasta) : new Map(); // sem pasta: nada de projeto
             const env = Object.fromEntries(Object.entries(process.env).filter(([nome]) => !doEnv.has(nome) && !nome.startsWith('COMPOSE_')));
-            const p = spawn(acharDocker(), argumentos, { cwd: path.dirname(acharDocker()), windowsHide: true, timeout, env, stdio: ['ignore', 'pipe', 'pipe'] });
+            const p = spawn(acharDocker(), argumentos, { cwd: path.dirname(acharDocker()), windowsHide: true, timeout, env, signal, stdio: [entrada ? 'pipe' : 'ignore', 'pipe', 'pipe'] });
             const partes = { saida: '', texto: '' };
             let resto = '';
             const juntar = (d) => {
@@ -240,9 +245,13 @@ class Docker {
                 linhas.forEach((l) => aoEscrever(l));
             };
             this.rodando.add(p);
+            if (entrada) {
+                p.stdin.on('error', () => {}); // o docker pode desistir no meio; o motivo vem na resposta dele
+                entrada.on('error', (e) => { partes.texto += `\n${e.message}`; p.kill(); }).pipe(p.stdin);
+            }
             p.stdout.setEncoding('utf8').on('data', (d) => { partes.saida += d; juntar(d); });
             p.stderr.setEncoding('utf8').on('data', juntar);
-            const fim = (codigo) => { this.rodando.delete(p); resolve({ codigo: codigo ?? 1, ...partes }); };
+            const fim = (codigo) => { this.rodando.delete(p); entrada?.destroy(); resolve({ codigo: codigo ?? 1, ...partes }); };
             p.on('error', () => fim(1)).on('close', fim);
         });
     }
@@ -409,4 +418,4 @@ function explicar(texto) {
     return casos.find(([padrao]) => padrao.test(texto))?.[1] ?? 'O Docker não conseguiu terminar. Veja os detalhes em Saída.';
 }
 
-module.exports = { Docker, FERRAMENTAS, acharDockerDesktop, textoDoCompose };
+module.exports = { Docker, DESLIGADO, FERRAMENTAS, acharDockerDesktop, textoDoCompose };

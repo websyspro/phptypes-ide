@@ -22,7 +22,7 @@ const naJanela = (acao) => () => {
     return ponte.editar(acao);
 };
 
-/** Cada item: [nome, o que faz ou a lista de um submenu, atalho mostrado, quando pode, dica]. null separa grupos. */
+/** Cada item: [nome, o que faz ou a lista de um submenu, atalho mostrado, quando pode, dica, desenho]. null separa grupos. */
 const MENUS = {
     Arquivo: async () => {
         const recentes = (await ponte.inicio()).recentes.filter((r) => !projetos.has(r));
@@ -329,9 +329,11 @@ function desenharMenu(itens, menu = $('menu')) {
         if (item === null) {
             return criar('hr');
         }
-        const [nome, fazer, atalho = '', pode = () => true, dica = ''] = item;
+        const [nome, fazer, atalho = '', pode = () => true, dica = '', desenho = ''] = item;
         const temSubmenu = Array.isArray(fazer);
-        const linha = criar('button', { disabled: !pode(), title: dica },
+        const antes = desenho ? [icone(desenho)] : [];
+        antes[0]?.classList.add('do-item');
+        const linha = criar('button', { disabled: !pode(), title: dica }, ...antes,
             criar('span', { textContent: nome }), temSubmenu ? icone('lado') : criar('kbd', { textContent: atalho }));
         linha.setAttribute('role', 'menuitem');
         if (temSubmenu) {

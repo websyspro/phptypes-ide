@@ -22,6 +22,8 @@ const { Git } = require('./git');
 const { Rotas } = require('./rotas');
 const { Bancos, perigoDe } = require('./bancos');
 const { Docker, FERRAMENTAS, acharDockerDesktop } = require('./docker');
+const { Exec, conferirSessao } = require('./exec');
+const { Containers } = require('./containers');
 const { ARQUIVO: ARQUIVO_DO_ACTIONS } = require('./actions');
 const { espelhoDe, geradoDe, ehCompilado } = require('./espelho');
 const { compilar, lerConfiguracao, preparar, responde } = require('./execucao');
@@ -31,6 +33,7 @@ const { Versoes } = require('./versoes');
 const RAIZ = path.join(__dirname, '..');
 const ORIGENS = {
     '/monaco/': path.join(RAIZ, 'node_modules', 'monaco-editor', 'min'),
+    '/xterm/': path.join(RAIZ, 'node_modules', '@xterm'),
     '/': path.join(RAIZ, 'tela'),
 };
 const FUNDO = '#15171c';
@@ -79,6 +82,9 @@ const npm = new Npm((texto) => avisar('saida', { pasta: donoDoComposer, texto })
 const mudandoPacotes = () => composer.mudanca ?? npm.mudanca;
 const publicador = new Publicador(composer, (...a) => net.fetch(...a), (texto) => avisar('saida', { pasta: donoDoComposer, texto }), (texto) => avisar('etapa', texto));
 const docker = new Docker((pasta, texto) => avisar('saida', { pasta, texto }));
+const containers = new Containers(docker);
+const exec = new Exec(docker, (dados) => avisar('exec', dados));
+let paraContainer = []; // os arquivos escolhidos para o envio
 const git = new Git(publicador, (pasta, texto) => avisar('saida', { pasta, texto }));
 
 app.whenReady().then(() => {
@@ -93,13 +99,14 @@ app.on('before-quit', () => {
     composer.cancelar();
     npm.cancelarAgora();
     docker.cancelar();
+    exec.fecharTudo(); // depois do cancelar, para o encerramento dos terminais não ser cancelado junto
     bancos.fechar();
 });
 
-/** Entrega os arquivos da tela e do Monaco, e nada fora dessas duas pastas. */
+/** Entrega os arquivos da tela, do Monaco e do terminal, e nada fora dessas pastas. */
 function servirTela(pedido) {
     const caminho = decodeURIComponent(new URL(pedido.url).pathname);
-    const prefixo = caminho.startsWith('/monaco/') ? '/monaco/' : '/';
+    const prefixo = Object.keys(ORIGENS).find((p) => caminho.startsWith(p)); // '/' é o último, e serve o resto
     const base = ORIGENS[prefixo];
     const arquivo = path.resolve(base, caminho.slice(prefixo.length));
     if (!arquivo.startsWith(base + path.sep)) {
@@ -806,6 +813,71 @@ const acoes = {
     },
     copiarSenhaDoDocker: (pasta, id) => copiar(docker.senha(doProjeto(pasta).pasta, ferramentaDoDocker(id)), true),
     abrirPaginaDoDocker: (pasta, id) => shell.openExternal(docker.endereco(doProjeto(pasta).pasta, ferramentaDoDocker(id))),
+    listarContainers: () => containers.listar(),
+    mudarContainer: (id, acao) => containers.mudar(id, acao),
+    /** @returns {Promise<boolean>} false se a pessoa desistiu */
+    excluirContainer: async (id, nome) => {
+        const { response } = await dialog.showMessageBox(janela, {
+            type: 'question',
+            message: `Excluir o container ${nome}?`,
+            detail: 'O container sai do Docker. Os volumes, com os dados, continuam guardados.',
+            buttons: ['Excluir', 'Cancelar'],
+            defaultId: 1,
+            cancelId: 1,
+            noLink: true,
+        });
+        if (response !== 0) {
+            return false;
+        }
+        await containers.excluir(id);
+        return true;
+    },
+    /** @returns {Promise<boolean>} false se a pessoa desistiu */
+    excluirDoDocker: async (tipo, ref, nome) => {
+        const textos = {
+            imagem: ['a imagem', 'Ela sai do Docker. Para usar de novo, é preciso baixar outra vez.'],
+            volume: ['o volume', 'Os dados guardados nele são apagados, e não dá para recuperar.'],
+            build: ['o build', 'O registro dele sai do histórico.'],
+            cache: ['o cache de build', 'O próximo build refaz o que estava guardado, e pode demorar mais.'],
+        };
+        if (!Object.hasOwn(textos, tipo)) {
+            throw new Error('Não sei o que excluir.');
+        }
+        const [oQue, detail] = textos[tipo];
+        const { response } = await dialog.showMessageBox(janela, {
+            type: tipo === 'volume' ? 'warning' : 'question',
+            message: tipo === 'cache' ? `Limpar ${oQue} (${nome})?` : `Excluir ${oQue} ${nome}?`,
+            detail,
+            buttons: [tipo === 'cache' ? 'Limpar' : 'Excluir', 'Cancelar'],
+            defaultId: 1,
+            cancelId: 1,
+            noLink: true,
+        });
+        if (response !== 0) {
+            return false;
+        }
+        await (tipo === 'cache' ? containers.limparCache() : containers.excluirItem(tipo, ref));
+        return true;
+    },
+    /** @returns {Promise<string[]>} os nomes, para a tela; os caminhos ficam aqui */
+    escolherParaContainer: async () => {
+        const { canceled, filePaths } = await dialog.showOpenDialog(janela, { title: 'Enviar para o container', buttonLabel: 'Escolher', properties: ['openFile', 'multiSelections'] });
+        if (canceled) {
+            return []; // o que já estava na aba de envio continua valendo
+        }
+        paraContainer = filePaths;
+        return filePaths.map((caminho) => path.basename(caminho));
+    },
+    conteudoDoContainer: (id, pasta) => containers.conteudo(id, pasta),
+    /** Só envia o que a pessoa escolheu na janela do sistema. */
+    enviarAoContainer: (id, pasta) => containers.enviar(id, paraContainer, pasta, (parte) => avisar('envio', { id, parte })),
+    cancelarEnvio: () => containers.cancelarEnvio(),
+    abrirExec: (sessao, id, colunas, linhas, nome) => exec.abrir(conferirSessao(sessao), id, colunas, linhas, nome),
+    escreverNoExec: (sessao, texto) => exec.escrever(sessao, String(texto)),
+    redimensionarExec: (sessao, colunas, linhas) => exec.redimensionar(sessao, colunas, linhas),
+    fecharExec: (sessao) => exec.fechar(sessao),
+    logsDoContainer: (id) => containers.logs(id),
+    statsDoContainer: (id) => containers.stats(id),
     abrirDockerDesktop: async () => {
         const programa = acharDockerDesktop();
         const erro = programa ? await shell.openPath(programa) : 'não achei';

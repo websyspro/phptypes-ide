@@ -1,5 +1,5 @@
 'use strict';
-/* global ponte, $, criar, tentar, icone, mostrarFerramenta, ferramenta, projeto, voltarAoArquivo, deixarSo, desenharAbas, recado */
+/* global ponte, $, criar, tentar, icone, mostrarFerramenta, ferramenta, projeto, voltarAoArquivo, deixarSo, desenharAbas, recado, atualizarContainers, abrirGrupo */
 
 const ESTADOS_DO_DOCKER = { parado: 'parado', iniciando: 'iniciando…', rodando: 'rodando', erro: 'com erro' };
 const DESENHO_DO_GRUPO = { 'Banco de dados': 'banco', Cache: 'raio' };
@@ -20,6 +20,16 @@ function abrirDocker() {
         return;
     }
     mostrarFerramenta('docker');
+    abrirGrupo('containers'); // quem chega à ferramenta vê os containers
+    atualizarDocker();
+}
+
+/** O que põe MySQL, Redis e os outros no projeto aberto. */
+function abrirFerramentasDoProjeto() {
+    if (projeto === null) {
+        return;
+    }
+    mostrarFerramenta('docker'); // o grupo aberto na lista fica como está
     mostrarDocker(true);
     atualizarDocker();
 }
@@ -43,11 +53,12 @@ function fecharDocker() {
 /** Consulta agora e, com a tela à vista, de tempos em tempos. */
 function atualizarDocker() {
     clearTimeout(esperaDoDocker);
+    atualizarContainers();
     if (projeto === null) {
         abaDoDocker && fecharDocker();
         return;
     }
-    if (ferramenta === 'docker' || dockerNaFrente()) {
+    if (dockerNaFrente()) {
         tentar(consultarDocker);
     }
 }
@@ -102,7 +113,7 @@ function desenharDocker() {
     if (docker === null || docker.pasta !== projeto?.pasta) {
         return;
     }
-    const { ligado, instalado, ferramentas = [], catalogo = [] } = docker;
+    const { ligado, ferramentas = [], catalogo = [] } = docker;
     const impedimento = impedimentoDoDocker(docker);
     const fazendo = fazendoNoDocker.get(docker.pasta) ?? '';
     if (!ferramentas.some((f) => f.id === noDocker)) {
@@ -113,10 +124,6 @@ function desenharDocker() {
     $('docker-recado').textContent = impedimento;
     $('docker-lista').replaceChildren(...ferramentas.map(linhaDaFerramenta));
     $('docker-vazio').hidden = impedimento !== '' || ferramentas.length > 0;
-    $('docker-ligado').hidden = !instalado;
-    $('docker-ligado').querySelector('span').textContent = ligado ? 'Docker ligado' : 'Docker desligado';
-    $('docker-ligado').classList.toggle('ligado', Boolean(ligado));
-    $('docker-abrir').hidden = Boolean(ligado);
 
     const alguma = ferramentas.some((f) => f.estado !== 'parado');
     $('docker-todos').hidden = ferramentas.length < 2;
@@ -190,6 +197,7 @@ function cartaoDaFerramenta({ id, nome, grupo, precisa }) {
 
 function ligarDocker() {
     $('docker-atualizar').onclick = atualizarDocker;
+    $('docker-adicionar').onclick = abrirFerramentasDoProjeto;
     $('docker-abrir').onclick = () => tentar(async () => {
         await ponte.abrirDockerDesktop();
         recado('Abrindo o Docker. Ele leva um pouco para ficar pronto, e a tela avisa.');
