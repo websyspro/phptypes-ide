@@ -265,7 +265,7 @@ function desenharAmbientes(workspace) {
         const escolher = criar('button', { title: escolhido ? 'Em uso. Clique para não usar ambiente.' : `Usar ${ambiente.nome}`, onclick: () => {
             usarAmbiente(workspace, escolhido ? null : ambiente);
             desenharRotas();
-        } }, criar('i'), criar('span', { textContent: ambiente.nome }));
+        } }, icone(escolhido ? 'feito' : 'circulo'), criar('span', { textContent: ambiente.nome }));
         escolher.setAttribute('aria-pressed', escolhido);
         const linha = criar('div', { className: 'ambiente' }, escolher, maisOpcoes(workspace, ambiente, ambiente.nome));
         linha.dataset.id = ambiente.id;
