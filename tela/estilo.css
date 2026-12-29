@@ -757,14 +757,13 @@ select { appearance: none; padding-right: 32px !important; background-image: url
 #rota-sugestoes :is(span, small) { color: var(--fraco); }
 #rota-sugestoes button:hover, #rota-sugestoes button[aria-selected="true"] { background: var(--realce); }
 #rota-pagina #rota-sugestoes p { padding: 4px 10px; }
-/* O endereço com as variáveis em destaque: a camada de cores fica exatamente atrás do texto do campo */
-#rota-caixa { position: relative; display: flex; flex: 1; min-width: 0; background: var(--barra); border-radius: 6px; }
-#rota-pagina #rota-endereco { position: relative; flex: 1; width: 100%; color: transparent; caret-color: var(--texto); background: transparent; }
-#rota-endereco::selection { color: transparent; background: #3d6fb066; }
-#rota-cores { position: absolute; inset: 0; padding: 0 10px; border: 1px solid transparent; overflow: hidden; white-space: pre; line-height: 30px; pointer-events: none; }
-/* a margem negativa paga o padding: o texto não sai do lugar, e o do campo continua por cima dele */
-#rota-cores mark { padding: 2px 3px; margin: 0 -3px; color: var(--verde); background: color-mix(in srgb, var(--verde) 16%, transparent); border-radius: 4px; }
-#rota-cores mark.falta { color: #ff8a70; background: #ff8a7030; }
+/* O endereço: um bloco editável, para as variáveis poderem ter espaço em volta */
+#rota-endereco { flex: 1; min-width: 0; height: 32px; padding: 0 10px; overflow: auto hidden; white-space: pre; line-height: 30px; background: var(--barra); border: 1px solid var(--contorno); border-radius: 6px; cursor: text; }
+#rota-endereco::-webkit-scrollbar { display: none; }
+#rota-endereco:empty::before { content: attr(data-exemplo); color: var(--fraco); pointer-events: none; }
+#rota-endereco mark { margin: 0 4px; padding: 0; color: var(--verde); background: none; }
+#rota-endereco mark:first-child { margin-left: 0; }
+#rota-endereco mark.falta { color: #ff8a70; }
 #rota-pagina #rota-caminho { display: flex; flex: none; align-items: center; gap: 4px; overflow: hidden; font-size: 12px; white-space: nowrap; }
 #rota-caminho .desenho { flex: none; width: 10px; height: 10px; }
 #rota-caminho span:last-child { color: var(--texto); }
