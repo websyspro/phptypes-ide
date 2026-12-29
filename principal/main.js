@@ -21,9 +21,11 @@ const { GitHub, repositorioDe } = require('./github');
 const { Git } = require('./git');
 const { Rotas } = require('./rotas');
 const { Bancos, perigoDe } = require('./bancos');
-const { Docker, FERRAMENTAS, acharDockerDesktop } = require('./docker');
+const { Docker, FERRAMENTAS, acharDockerDesktop, acharDocker } = require('./docker');
 const { Exec, conferirSessao } = require('./exec');
 const { Imagens, conferirReferencia } = require('./imagens');
+const { Instalador } = require('./instalar');
+const { Motor } = require('./motor');
 const { Containers } = require('./containers');
 const { ARQUIVO: ARQUIVO_DO_ACTIONS } = require('./actions');
 const { espelhoDe, geradoDe, ehCompilado } = require('./espelho');
@@ -71,6 +73,9 @@ const rotas = new Rotas(() => path.join(app.getPath('userData'), 'rotas.json'), 
 /** Na pasta local do usuário: são arquivos grandes, que não devem ir para outras máquinas da rede. */
 const PASTA_LOCAL = process.env.PHPTYPES_DADOS ?? path.join(process.env.LOCALAPPDATA ?? app.getPath('userData'), 'PHPTypes');
 const PASTA_PHPS = path.join(PASTA_LOCAL, 'php');
+/** O cliente do Docker que a IDE baixa; no fim do PATH, para um Docker instalado valer mais. */
+const PASTA_DOCKER = path.join(PASTA_LOCAL, 'docker');
+process.env.PATH = `${process.env.PATH ?? ''}${path.delimiter}${PASTA_DOCKER}`;
 const phps = new Php(preferencias, PASTA_PHPS);
 const versoes = new Versoes(PASTA_PHPS, (...a) => net.fetch(...a));
 const composer = new Composer(
@@ -85,6 +90,11 @@ const publicador = new Publicador(composer, (...a) => net.fetch(...a), (texto) =
 const docker = new Docker((pasta, texto) => avisar('saida', { pasta, texto }));
 const containers = new Containers(docker);
 const exec = new Exec(docker, (dados) => avisar('exec', dados));
+const motor = new Motor();
+const instalador = new Instalador(PASTA_DOCKER, (texto) => avisar('instalacao', texto));
+let instalando = null;
+/** O cliente que a IDE baixou, ainda sem o motor, conta como não instalado: o botão continua lá. */
+const soOCliente = () => process.platform === 'win32' && !preferencias.motorNoWsl && !acharDockerDesktop() && acharDocker() === path.join(PASTA_DOCKER, 'docker.exe');
 const imagens = new Imagens(() => exec.canal(), (dados) => avisar('imagem', dados));
 let paraContainer = []; // os arquivos escolhidos para o envio
 const git = new Git(publicador, (pasta, texto) => avisar('saida', { pasta, texto }));
@@ -92,6 +102,9 @@ const git = new Git(publicador, (pasta, texto) => avisar('saida', { pasta, texto
 app.whenReady().then(() => {
     Menu.setApplicationMenu(null);
     protocol.handle('ide', servirTela);
+    if (preferencias.motorNoWsl && !acharDockerDesktop()) {
+        motor.ligar().catch(() => {}); // a tela mostra desligado, com o botão de ligar
+    }
     criarJanela();
 });
 app.on('window-all-closed', () => app.quit());
@@ -102,6 +115,7 @@ app.on('before-quit', () => {
     npm.cancelarAgora();
     docker.cancelar();
     exec.fecharTudo(); // depois do cancelar, para o encerramento dos terminais não ser cancelado junto
+    motor.fechar();
     bancos.fechar();
 });
 
@@ -815,7 +829,22 @@ const acoes = {
     },
     copiarSenhaDoDocker: (pasta, id) => copiar(docker.senha(doProjeto(pasta).pasta, ferramentaDoDocker(id)), true),
     abrirPaginaDoDocker: (pasta, id) => shell.openExternal(docker.endereco(doProjeto(pasta).pasta, ferramentaDoDocker(id))),
-    listarContainers: () => containers.listar(),
+    listarContainers: async () => {
+        const estado = await containers.listar();
+        return !estado.ligado && soOCliente() ? { ...estado, instalado: false } : estado;
+    },
+    /** @returns {Promise<'pronto'|'reiniciar'|'sair'>} */
+    instalarDocker: () => {
+        instalando ??= instalador.instalar(acharDocker() !== null && !soOCliente()).then(async (fim) => {
+            if (fim === 'pronto' && process.platform === 'win32') {
+                avisar('instalacao', 'Ligando o Docker…');
+                preferencias.motorNoWsl = true;
+                await motor.ligar();
+            }
+            return fim;
+        }).finally(() => { instalando = null; });
+        return instalando;
+    },
     mudarContainer: (id, acao) => containers.mudar(id, acao),
     excluirContainer: (id) => containers.excluir(id), // a tela pergunta antes
     excluirDoDocker: (tipo, ref) => {
@@ -858,6 +887,9 @@ const acoes = {
     logsDoContainer: (id) => containers.logs(id),
     statsDoContainer: (id) => containers.stats(id),
     abrirDockerDesktop: async () => {
+        if (preferencias.motorNoWsl && !acharDockerDesktop()) {
+            return motor.ligar();
+        }
         const programa = acharDockerDesktop();
         const erro = programa ? await shell.openPath(programa) : 'não achei';
         if (erro) {

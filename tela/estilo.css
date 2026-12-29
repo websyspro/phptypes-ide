@@ -681,3 +681,6 @@ kbd { font: inherit; }
 #confirmacao .perigo:hover { background: #f49496; }
 #containers-instalar { flex: none; justify-content: center; margin: 0 12px 12px; }
 #containers-instalar[hidden] { display: none; }
+#confirmacao.tranquilo form > .desenho { color: var(--verde); background: #5cc99424; }
+#confirmacao .principal { border-color: var(--verde); }
+#containers-instalar:disabled { opacity: .6; }

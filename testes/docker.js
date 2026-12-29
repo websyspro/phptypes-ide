@@ -14,6 +14,12 @@ const DE_VERDADE = Boolean(process.env.DOCKER_DE_VERDADE);
 const base = pastaDeTeste('phptypes-docker-');
 const [loja, alheio] = ['Minha Loja', 'alheio'].map((n) => path.join(base, n));
 [loja, alheio].forEach((p) => fs.mkdirSync(p));
+if (!DE_VERDADE) { // o teste não depende de haver um Docker na máquina
+    const bin = path.join(base, 'bin');
+    fs.mkdirSync(bin);
+    fs.writeFileSync(path.join(bin, process.platform === 'win32' ? 'docker.exe' : 'docker'), '');
+    process.env.PATH = `${bin}${path.delimiter}${process.env.PATH}`;
+}
 fs.writeFileSync(path.join(loja, 'index.php'), '<?php\n');
 fs.writeFileSync(path.join(loja, '.env'), 'APP_NOME=loja\n');
 fs.writeFileSync(path.join(alheio, 'docker-compose.yml'), 'services: {}\n');
@@ -230,13 +236,13 @@ async function testar(tela) {
     await js("const antes2 = containers; containers = { ...antes2, instalado: false, ligado: false, erro: undefined }; desenharContainers(); containers = antes2;");
     await ate('sem o Docker, o botão também fica na lateral', "!$('containers-instalar').hidden");
     await foto('60-lateral-sem-docker');
+    resposta = 1;
     await js("$('containers-instalar').click()");
-    await ate('o botão da lateral abre a página', () => abertas.at(-1) === 'https://www.docker.com/products/docker-desktop/');
-    abertas.length = 0;
+    await ate('instalar pergunta antes, e cancelar não instala', () => perguntas.at(-1) === 'Instalar o Docker?');
     await js('desenharContainers()');
     // sem o Docker, o "+" só avisa
     await js("fecharImagens(); containers = { ...containers, instalado: false }; $('docker-adicionar').click()");
-    await ate('sem o Docker, o + só avisa', "$('imagens-pagina').hidden && $('recados').innerText.includes('baixe e instale o Docker')");
+    await ate('sem o Docker, o + só avisa', "$('imagens-pagina').hidden && $('recados').innerText.includes('instale o Docker pelo botão')");
     await js('consultarContainers().then(() => abrirImagens())');
     await ate('com o Docker, a aba volta', "!$('imagens-pagina').hidden && !$('imagens-pronto').hidden");
     await js("desenharImagens()");

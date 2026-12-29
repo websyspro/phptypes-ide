@@ -418,4 +418,4 @@ function explicar(texto) {
     return casos.find(([padrao]) => padrao.test(texto))?.[1] ?? 'O Docker não conseguiu terminar. Veja os detalhes em Saída.';
 }
 
-module.exports = { Docker, DESLIGADO, FERRAMENTAS, acharDockerDesktop, textoDoCompose };
+module.exports = { Docker, DESLIGADO, FERRAMENTAS, acharDockerDesktop, textoDoCompose, acharDocker };

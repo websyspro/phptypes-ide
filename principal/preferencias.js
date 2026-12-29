@@ -54,6 +54,16 @@ class Preferencias {
         this.gravar();
     }
 
+    /** A IDE instalou o motor do Docker no WSL, e é ela que o liga. */
+    get motorNoWsl() {
+        return this.dados.motorNoWsl === true;
+    }
+
+    set motorNoWsl(sim) {
+        this.dados.motorNoWsl = sim;
+        this.gravar();
+    }
+
     get recentes() {
         return Array.isArray(this.dados.recentes) ? this.dados.recentes : [];
     }

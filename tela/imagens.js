@@ -17,7 +17,7 @@ const comVersao = (ref) => (ref.includes(':') ? ref : `${ref}:latest`);
 async function abrirImagens() {
     containers === null && await consultarContainers();
     if (containers?.instalado === false) { // sem o Docker não há imagem para mostrar; o botão de baixar fica na lateral
-        return recado('Para ver as imagens, baixe e instale o Docker. Depois, abra a IDE de novo.');
+        return recado('Para ver as imagens, instale o Docker pelo botão ao lado.');
     }
     abaDasImagens = true;
     mostrarImagens();
@@ -53,7 +53,7 @@ function desenharImagens() {
     const { instalado, ligado, erro } = containers ?? {};
     const pronto = ligado === true;
     $('imagens-estado').textContent = containers === null ? 'Verificando o Docker…'
-        : erro ?? (instalado === false ? 'O Docker não está instalado nesta máquina. Depois de instalar, abra a IDE de novo.'
+        : erro ?? (instalado === false ? 'O Docker não está instalado nesta máquina.'
             : pronto ? '' : 'O Docker está instalado, mas desligado.');
     $('imagens-ligar').hidden = instalado !== true || pronto;
     $('imagens-pronto').hidden = !pronto;

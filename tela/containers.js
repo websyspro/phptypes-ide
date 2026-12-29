@@ -74,13 +74,45 @@ function voltarAoSelecionado() {
     setTimeout(() => linhaSelecionada()?.focus(), 30); // o grupo que está abrindo ainda não aceita foco
 }
 
+// ---------- Instalação ----------
+
+let instalacao = null; // o que está sendo feito, enquanto instala
+const AO_INSTALAR = {
+    pronto: 'Docker instalado e ligado.',
+    reiniciar: 'Reinicie o Windows, abra a IDE e clique em Instalar Docker de novo para terminar.',
+    sair: 'Docker instalado. Saia da sua sessão do Linux e entre de novo para usar.',
+};
+
+async function instalarDocker() {
+    const windows = navigator.platform.startsWith('Win');
+    const texto = windows ? 'A IDE baixa o cliente oficial do Docker e instala o motor em um Ubuntu dentro do WSL 2. Usa a internet, leva alguns minutos e o Windows pode pedir permissão e reiniciar. Os containers param quando a IDE é fechada.'
+        : 'A IDE roda o instalador oficial da Docker (get.docker.com) com a sua senha e põe o seu usuário no grupo docker, que dá poder de administrador sobre a máquina.';
+    if (instalacao !== null || !await confirmar({ titulo: 'Instalar o Docker?', texto, botao: 'Instalar', desenho: 'baixar', perigo: false })) {
+        return;
+    }
+    instalacao = 'Começando a instalação…';
+    desenharContainers();
+    try {
+        recado(AO_INSTALAR[await ponte.instalarDocker()]);
+    } finally {
+        instalacao = null;
+        await consultarContainers();
+        desenharContainers();
+    }
+}
+
 // ---------- A lista ----------
 
 function desenharContainers() {
     const { erro, instalado, ligado, containers: lista, imagens, volumes, builds, cache } = containers;
     $('docker-listas').classList.remove('carregando'); // o spinner é só até a primeira resposta
-    $('containers-recado').textContent = erro ?? (instalado === false ? 'O Docker não está instalado nesta máquina. Depois de instalar, abra a IDE de novo.' : '');
-    $('containers-instalar').hidden = instalado !== false;
+    $('containers-recado').textContent = erro ?? (instalado === false ? 'O Docker não está instalado nesta máquina.' : '');
+    $('containers-instalar').hidden = instalado !== false && instalacao === null;
+    $('containers-instalar').disabled = instalacao !== null;
+    $('containers-instalar').textContent = instalacao === null ? 'Instalar Docker' : 'Instalando…';
+    if (instalacao !== null) {
+        $('containers-recado').textContent = instalacao;
+    }
     $('containers-vazio').hidden = !ligado || lista.length > 0;
     $('docker-ligado').hidden = !instalado;
     $('docker-ligado').querySelector('span').textContent = ligado ? 'Docker ligado' : 'Docker desligado';
@@ -580,7 +612,13 @@ const abasDosContainers = () => [
 function ligarContainers() {
     // um clique em um canto vazio da ferramenta não perde a seleção
     $('docker').addEventListener('click', (e) => e.target.closest('button, input, .container') || voltarAoSelecionado());
-    $('containers-instalar').onclick = () => tentar(() => ponte.paginaDoDocker());
+    $('containers-instalar').onclick = () => tentar(instalarDocker);
+    ponte.ao('instalacao', (texto) => {
+        if (instalacao !== null) {
+            instalacao = texto;
+            desenharContainers();
+        }
+    });
     $('files-fechar').onclick = fecharFiles;
     $('files-atualizar').onclick = () => tentar(listarFiles);
     ponte.ao('envio', ({ id, parte }) => envio?.enviando && envio.id === id && mostrarAndamentoDoEnvio(parte));

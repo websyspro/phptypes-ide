@@ -25,6 +25,7 @@
     "test:tipos": "electron testes/tipos.js",
     "test:atalhos": "electron testes/atalhos.js",
     "test:git": "electron testes/git.js",
+    "test:instalar": "node testes/instalar.js",
     "test:docker": "electron testes/docker.js",
     "test:rotas": "electron testes/rotas.js",
     "test:bancos": "electron testes/bancos.js",
