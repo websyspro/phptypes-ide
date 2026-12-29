@@ -29,16 +29,13 @@ const RESERVADOS = /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i;
  * @returns {Promise<?{ pasta: string, abrir: string }>} null se a pessoa cancelou
  */
 async function criarProjeto(pedido, { composer, php, git, etapa }) {
-    const { onde, tipo, nome, tipoComposer, repositorio } = pedido;
+    const { tipo, nome, tipoComposer } = pedido;
     const escolhido = Object.hasOwn(TIPOS, tipo) ? TIPOS[tipo] : null;
     if (!escolhido) {
         throw new Error('Escolha PHP Padrão ou PHP Types.');
     }
     const campos = camposDoComposer({ ...pedido, nome: nome || '?' });
     const nomeDaPasta = nome.split('/')[1];
-    if (RESERVADOS.test(nomeDaPasta)) {
-        throw new Error(`O Windows não aceita uma pasta com o nome ${nomeDaPasta}. Use outro.`);
-    }
     const namespace = pedido.namespace.replace(/^\\+|\\+$/g, '');
     if (!/^[\p{L}_][\p{L}\p{N}_]*(\\[\p{L}_][\p{L}\p{N}_]*)*$/u.test(namespace)) {
         throw new Error('Escreva o namespace como: Websyspro\\MinhaLoja');
@@ -49,26 +46,13 @@ async function criarProjeto(pedido, { composer, php, git, etapa }) {
     if (php.versao.localeCompare(escolhido.minima, 'en', { numeric: true }) < 0) {
         throw new Error(`Este tipo de projeto precisa do PHP ${escolhido.minima} ou mais novo.`);
     }
-    if (repositorio && !REPOSITORIO.test(repositorio)) {
-        throw new Error('Escreva o endereço do repositório como https://github.com/empresa/projeto.git, sem usuário nem senha.');
-    }
-    if (repositorio && !git) {
-        throw new Error('O Git não está instalado nesta máquina. Deixe o repositório vazio ou baixe em git-scm.com.');
-    }
-    if (!path.isAbsolute(onde) || !fs.existsSync(onde)) {
-        throw new Error(`A pasta não existe: ${onde}`);
-    }
-    const pasta = path.join(onde, nomeDaPasta);
-    if (fs.existsSync(pasta)) {
-        throw new Error(`Já existe uma pasta com esse nome: ${pasta}`);
-    }
+    const pasta = conferirLugar(pedido, nomeDaPasta, git);
 
     if (composer.phar() === null) {
         etapa('Baixando o Composer…');
         await composer.baixar();
     }
-    let terminou = false;
-    try {
+    const terminou = await montar(pasta, pedido, git, () => {
         copiarModelo(path.join(PASTA_MODELOS, `${tipo}-${modelo}`), pasta, namespace);
         gravarJson(path.join(pasta, 'composer.json'), {
             ...campos,
@@ -79,21 +63,49 @@ async function criarProjeto(pedido, { composer, php, git, etapa }) {
         fs.writeFileSync(path.join(pasta, '.gitignore'), '/vendor/\n.env\n.env.*\n!.env.example\n');
         gravarConfig(pasta, { tipos: tipo === 'types', servidor: { ...servidor, ...(ehSite && { pasta: 'public' }) } });
         etapa('Preparando o Composer…');
-        terminou = await composer.mudar(php.caminho, pasta, ['install']);
-        if (terminou && repositorio) {
+        return composer.mudar(php.caminho, pasta, ['install']);
+    });
+    return terminou ? { pasta, abrir: path.join(pasta, `${COMECO[modelo]}.php`) } : null;
+}
+
+/** @returns {string} a pasta que vai ser criada */
+function conferirLugar({ onde, repositorio }, nome, git) {
+    if (RESERVADOS.test(nome)) {
+        throw new Error(`O Windows não aceita uma pasta com o nome ${nome}. Use outro.`);
+    }
+    if (repositorio && !REPOSITORIO.test(repositorio)) {
+        throw new Error('Escreva o endereço do repositório como https://github.com/empresa/projeto.git, sem usuário nem senha.');
+    }
+    if (repositorio && !git) {
+        throw new Error('O Git não está instalado nesta máquina. Deixe o repositório vazio ou baixe em git-scm.com.');
+    }
+    if (!path.isAbsolute(onde) || !fs.existsSync(onde)) {
+        throw new Error(`A pasta não existe: ${onde}`);
+    }
+    const pasta = path.join(onde, nome);
+    if (fs.existsSync(pasta)) {
+        throw new Error(`Já existe uma pasta com esse nome: ${pasta}`);
+    }
+    return pasta;
+}
+
+/** Cria tudo e prepara o Git. Se algo falha, nada fica no disco. @param {() => Promise<boolean>} fazer false se a pessoa cancelou */
+async function montar(pasta, { repositorio }, git, fazer) {
+    let terminou = false;
+    try {
+        const fez = await fazer();
+        if (fez && repositorio) {
             await rodarGit(git, pasta, ['init', '--quiet', '--initial-branch=main']);
             await rodarGit(git, pasta, ['remote', 'add', 'origin', repositorio]);
         }
-    } catch (e) {
-        terminou = false;
-        throw e;
+        terminou = fez;
     } finally {
         if (!terminou) {
             // A pasta não existia antes: tudo nela é desta tentativa.
             await fs.promises.rm(pasta, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
         }
     }
-    return terminou ? { pasta, abrir: path.join(pasta, `${COMECO[modelo]}.php`) } : null;
+    return terminou;
 }
 
 function copiarModelo(modelo, pasta, namespace) {
@@ -114,4 +126,4 @@ function rodarGit(git, pasta, argumentos) {
     });
 }
 
-module.exports = { criarProjeto };
+module.exports = { criarProjeto, conferirLugar, montar, gravarJson, PASTA_MODELOS };

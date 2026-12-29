@@ -340,6 +340,7 @@ kbd { font: inherit; }
 #pub-mudancas ul { max-height: 110px; margin: 4px 0 0; padding-left: 18px; overflow: auto; overflow-wrap: anywhere; }
 #pub-aviso { white-space: pre-line; }
 .opcoes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.opcoes:has(> :nth-child(3)) { grid-template-columns: repeat(3, 1fr); }
 .opcoes label { display: block; padding: 8px 12px; border: 1px solid var(--contorno); border-radius: 7px; cursor: pointer; }
 .opcoes label:hover { background: var(--realce); }
 .opcoes label:has(:checked) { border-color: var(--verde); background: #22322c; }

@@ -1,0 +1,19 @@
+body {
+    max-width: 640px;
+    margin: 48px auto;
+    padding: 0 16px;
+    font-family: system-ui, sans-serif;
+}
+
+ul {
+    padding: 0;
+    list-style: none;
+}
+
+li button {
+    padding: 8px 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    cursor: pointer;
+}

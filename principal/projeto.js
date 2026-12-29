@@ -5,6 +5,7 @@ const path = require('path');
 const { NOME, lerComposer, mudarComposer } = require('./composer-json');
 const { lerConfig, gravarConfig, comTipos } = require('./configuracao');
 const { temTphp } = require('./espelho');
+const { ehNode } = require('./node');
 
 const PACOTE_DOS_TIPOS = 'websyspro/phptypes';
 const PORTA_PADRAO = 8000;
@@ -93,14 +94,23 @@ function lerAutor(texto) {
     return { name, ...(email && { email }) };
 }
 
+/** Onde os projetos TypeScript costumam dizer a porta. */
+const PORTA_NO_TS = { 'vite.config.ts': /\bport:\s*(\d+)/, 'src/index.ts': /\bPORT\s*(?:\?\?|\|\|)\s*(\d+)/ };
+
 /** @returns {?number} null se o projeto não existe mais */
 function portaDe(pasta) {
     try {
+        if (fs.existsSync(pasta) && ehNode(pasta)) {
+            const achada = Object.entries(PORTA_NO_TS).map(([nome, padrao]) => padrao.exec(lerSeExiste(path.join(pasta, nome)))?.[1]).find(Boolean);
+            return achada ? Number(achada) : null;
+        }
         return fs.existsSync(pasta) ? lerConfig(pasta).servidor?.porta ?? PORTA_PADRAO : null;
     } catch {
         return null; // o phptypes.json tem um erro
     }
 }
+
+const lerSeExiste = (caminho) => (fs.existsSync(caminho) ? fs.readFileSync(caminho, 'utf8') : '');
 
 /** Confere os campos e dá a eles os nomes do "servidor", no phptypes.json. */
 function camposDoServidor({ porta, alvo }) {

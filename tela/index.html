@@ -266,6 +266,13 @@
             <div class="opcoes" role="radiogroup" aria-labelledby="ficha-r1" data-so="novo">
               <label><input type="radio" name="tipo" value="types">PHP Types<small>PHP com tipos conferidos e hot reload</small></label>
               <label><input type="radio" name="tipo" value="php">PHP Padrão<small>PHP comum, com hot reload</small></label>
+              <label><input type="radio" name="tipo" value="typescript">TypeScript<small>Site, React ou API, com Node.js</small></label>
+            </div>
+            <span class="rotulo" id="ficha-r4" data-ts>Modelo</span>
+            <div class="opcoes" role="radiogroup" aria-labelledby="ficha-r4" data-ts>
+              <label><input type="radio" name="modelo" value="site">Site<small>HTML e TypeScript, com Vite</small></label>
+              <label><input type="radio" name="modelo" value="react">React<small>Site com componentes, com Vite</small></label>
+              <label><input type="radio" name="modelo" value="api">API<small>Só Node.js, sem página</small></label>
             </div>
             <span id="ficha-tipo" data-so="editar"></span>
             <label for="ficha-onde" data-so="novo">Pasta</label>
@@ -274,18 +281,18 @@
               <small id="ficha-pasta"></small>
             </div>
 
-            <h2>Composer</h2>
+            <h2 id="ficha-pacote">Composer</h2>
             <label for="ficha-nome">Nome</label>
             <input id="ficha-nome" name="nome" maxlength="120" placeholder="empresa/minha-loja" spellcheck="false" autocomplete="off">
             <label for="ficha-descricao">Descrição</label>
             <input id="ficha-descricao" name="descricao" maxlength="200" placeholder="O que ele faz, em uma frase" autocomplete="off">
-            <span class="rotulo" id="ficha-r2">Tipo</span>
-            <div class="opcoes" role="radiogroup" aria-labelledby="ficha-r2">
+            <span class="rotulo" id="ficha-r2" data-php>Tipo</span>
+            <div class="opcoes" role="radiogroup" aria-labelledby="ficha-r2" data-php>
               <label><input type="radio" name="tipoComposer" value="project">Project<small>Site ou sistema, que roda sozinho</small></label>
               <label><input type="radio" name="tipoComposer" value="library">Library<small>Pacote, que outros projetos instalam</small></label>
             </div>
-            <label for="ficha-namespace">Namespace</label>
-            <div>
+            <label for="ficha-namespace" data-php>Namespace</label>
+            <div data-php>
               <input id="ficha-namespace" name="namespace" placeholder="Empresa\MinhaLoja" spellcheck="false" autocomplete="off">
               <small data-so="editar">Não muda por aqui, porque está escrito em todas as classes.</small>
             </div>
@@ -300,8 +307,8 @@
               <label><input type="radio" name="alvo" value="ui">UI<small>O F5 abre o navegador, que se atualiza ao salvar</small></label>
               <label><input type="radio" name="alvo" value="api">API<small>Sem navegador: tudo aparece na aba Saída</small></label>
             </div>
-            <label for="ficha-php">PHP</label>
-            <select id="ficha-php" name="php"></select>
+            <label for="ficha-php" data-php>PHP</label>
+            <select id="ficha-php" name="php" data-php></select>
             <label for="ficha-porta">Porta</label>
             <input id="ficha-porta" name="porta" type="number" min="1" max="65535" required>
 

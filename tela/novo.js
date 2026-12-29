@@ -8,7 +8,7 @@ let criando = false;
 /** Os campos que a IDE preenche sozinha até a pessoa mexer neles. */
 let mexidos = new Set();
 
-const CAMPOS = ['tipo', 'onde', 'nome', 'descricao', 'tipoComposer', 'namespace', 'autor', 'licenca', 'alvo', 'php', 'porta', 'repositorio'];
+const CAMPOS = ['tipo', 'modelo', 'onde', 'nome', 'descricao', 'tipoComposer', 'namespace', 'autor', 'licenca', 'alvo', 'php', 'porta', 'repositorio'];
 const LICENCAS = { MIT: 'MIT (aberta)', 'Apache-2.0': 'Apache 2.0 (aberta)', 'GPL-3.0-or-later': 'GPL 3 (aberta)', proprietary: 'Código fechado' };
 const campoDe = (nome) => $('ficha').querySelector('form').elements[nome];
 const fichaNaFrente = () => !$('ficha').hidden;
@@ -27,17 +27,17 @@ async function abrirNovo() {
     if (ficha?.novo) {
         return mostrarFicha(true);
     }
-    const { onde, phps, php, autor, empresa, temGit, porta } = await ponte.opcoesDoNovo();
+    const { onde, phps, php, autor, empresa, temGit, porta, node } = await ponte.opcoesDoNovo();
     const abriu = await abrirFicha(true, {
-        tipo: 'types', onde, nome: empresa && `${empresa}/`, descricao: '', tipoComposer: 'project', namespace: '', autor, licenca: 'proprietary', alvo: 'ui', phps, php, porta,
+        tipo: 'types', modelo: 'site', onde, nome: empresa && `${empresa}/`, descricao: '', tipoComposer: 'project', namespace: '', autor, licenca: 'proprietary', alvo: 'ui', phps, php, porta,
     });
     if (!abriu) {
         return;
     }
     campoDe('repositorio').disabled = !temGit;
     $('ficha-git').textContent = temGit ? 'Faz o git init e o git remote add origin. Nada é enviado. No GitHub, crie o repositório vazio, sem README.' : 'O Git não está instalado nesta máquina.';
-    $('ficha-enviar').disabled = phps.length === 0;
-    avisarFicha(phps.length === 0 ? 'Não encontrei nenhum PHP. Abra uma pasta e baixe um, ao lado do botão Rodar.' : '', phps.length === 0);
+    Object.assign(ficha, { empresa, semPhp: phps.length === 0, semNode: !node });
+    conferirPrograma();
     completarFicha();
     campoDe('nome').focus();
 }
@@ -64,7 +64,9 @@ async function abrirFicha(novo, valores) {
     $('ficha').querySelector('form').reset();
     $('ficha-titulo').textContent = nomeDaFicha();
     $('ficha').querySelectorAll('[data-so]').forEach((e) => { e.hidden = (e.dataset.so === 'novo') !== novo; });
-    $('ficha').querySelectorAll('[data-alvo]').forEach((e) => { e.hidden = false; });
+    $('ficha').querySelectorAll('[data-alvo], [data-php]').forEach((e) => { e.hidden = false; });
+    $('ficha').querySelectorAll('[data-ts]').forEach((e) => { e.hidden = true; });
+    $('ficha-pacote').textContent = 'Composer';
     $('ficha-tipo').textContent = valores.tipo === 'types' ? 'PHP Types, com tipos conferidos' : 'PHP Padrão';
     $('ficha-enviar').textContent = novo ? 'Criar projeto' : 'Salvar';
     campoDe('php').replaceChildren(...valores.phps.map((p) => new Option(`PHP ${p.versao}`, p.caminho)));
@@ -134,16 +136,38 @@ function avisarFicha(texto, erro = false) {
 /** Preenche o que dá para saber pelo nome e pelo tipo. */
 function completarFicha() {
     const { nome, onde, tipoComposer } = valoresDaFicha();
-    const [, pasta = ''] = nome.split('/');
+    const emTs = ehDeTs();
+    const pasta = emTs ? nome : nome.split('/')[1] ?? '';
     if (!mexidos.has('namespace')) {
         campoDe('namespace').value = pasta === '' ? '' : nome.split('/').map(paraClasse).join('\\');
     }
     if (!mexidos.has('licenca')) {
-        campoDe('licenca').value = tipoComposer === 'library' ? 'MIT' : 'proprietary';
+        campoDe('licenca').value = tipoComposer === 'library' && !emTs ? 'MIT' : 'proprietary';
     }
     // Uma library não roda sozinha.
-    $('ficha').querySelectorAll('[data-alvo]').forEach((e) => { e.hidden = tipoComposer === 'library'; });
+    $('ficha').querySelectorAll('[data-alvo]').forEach((e) => { e.hidden = emTs || tipoComposer === 'library'; });
+    $('ficha').querySelectorAll('[data-php]').forEach((e) => { e.hidden = emTs; });
+    $('ficha').querySelectorAll('[data-ts]').forEach((e) => { e.hidden = !emTs; });
+    $('ficha-pacote').textContent = emTs ? 'Dados do projeto' : 'Composer';
+    campoDe('nome').placeholder = emTs ? 'minha-loja' : 'empresa/minha-loja';
     $('ficha-pasta').textContent = pasta === '' || onde === '' ? '' : `Será criado em ${juntar(onde, pasta)}`;
+}
+
+const ehDeTs = () => campoDe('tipo').value === 'typescript';
+
+/** O nome de um projeto PHP leva a empresa na frente; o de um TypeScript, não. */
+function trocouTipo() {
+    const nome = campoDe('nome').value;
+    campoDe('nome').value = ehDeTs() ? nome.split('/').pop() : nome.includes('/') || !ficha.empresa ? nome : `${ficha.empresa}/${nome}`;
+    conferirPrograma();
+}
+
+/** Sem o PHP ou o Node.js, não dá para criar. */
+function conferirPrograma() {
+    const falta = ehDeTs() ? ficha.semNode : ficha.semPhp;
+    $('ficha-enviar').disabled = falta;
+    avisarFicha(!falta ? '' : ehDeTs() ? 'O Node.js não está nesta máquina. Instale pelo site nodejs.org e abra a IDE de novo.'
+        : 'Não encontrei nenhum PHP. Abra uma pasta e baixe um, ao lado do botão Rodar.', falta);
 }
 
 /** minha-loja => MinhaLoja; uma classe não pode começar com número. */
@@ -171,7 +195,7 @@ async function criarNovo() {
             await abrirArquivo(criado.abrir);
         });
     } catch (e) {
-        avisarFicha(e.message.replace(' Veja os detalhes em Saída.', ultima ? ` O Composer disse: ${ultima}` : ''), true);
+        avisarFicha(e.message.replace(' Veja os detalhes em Saída.', ultima ? ` O ${ehDeTs() ? 'npm' : 'Composer'} disse: ${ultima}` : ''), true);
     } finally {
         criando = false;
         $('ficha').querySelector('fieldset').disabled = false;
@@ -254,6 +278,7 @@ function ligarNovo() {
     form.oninput = (e) => {
         mexidos.add(e.target.name);
         if (ficha.novo) {
+            e.target.name === 'tipo' && trocouTipo();
             completarFicha();
         } else {
             avisarFicha('');

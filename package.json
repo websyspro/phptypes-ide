@@ -14,6 +14,7 @@
     "test:composer": "electron testes/composer.js",
     "test:publicar": "electron testes/publicar.js",
     "test:novo": "electron testes/novo.js",
+    "test:novo-typescript": "electron testes/novo-typescript.js",
     "test:recarga": "electron testes/recarga.js",
     "test:scripts": "electron testes/scripts.js",
     "test:varios": "electron testes/varios.js",

@@ -10,6 +10,7 @@ const { lerComposer } = require('./composer-json');
 const { Npm } = require('./npm');
 const { acharNode, nodeOuErro, versaoDoNode } = require('./node');
 const { criarProjeto } = require('./novo');
+const { criarProjetoTypescript } = require('./novo-typescript');
 const { Php } = require('./php');
 const { Preferencias } = require('./preferencias');
 const { temTipos, lerProjeto, gravarProjeto, portaDe } = require('./projeto');
@@ -182,6 +183,12 @@ function phpDaPagina(pasta) {
         throw new Error('Escolha um PHP para o projeto, ao lado do botão Rodar.');
     }
     return php.caminho;
+}
+
+/** @returns {Promise<{ caminho: ?string, versao: ?string }>} */
+async function nodeDaMaquina() {
+    const caminho = acharNode();
+    return { caminho, versao: caminho && await versaoDoNode(caminho) };
 }
 
 /** O programa que roda o projeto: o PHP escolhido para ele ou o Node.js. */
@@ -537,10 +544,7 @@ const acoes = {
     emularAparelho: (id, aparelho) => emularAparelho(janela, id, aparelho),
     mostrarPagina: (pasta) => doProjeto(pasta).execucao.mostrarPagina(),
     /** @returns {Promise<{ versao: ?string, caminho: ?string }>} o Node.js desta máquina */
-    versaoDoNode: async () => {
-        const caminho = acharNode();
-        return { caminho, versao: caminho && await versaoDoNode(caminho) };
-    },
+    versaoDoNode: () => nodeDaMaquina(),
     phps: () => {
         const { pasta } = doProjeto();
         return { lista: preferencias.phps, atual: phps.doProjeto(pasta), temTphp: phps.doTphp(pasta) !== null };
@@ -567,6 +571,7 @@ const acoes = {
             autor: preferencias.autor,
             empresa: preferencias.empresa,
             temGit: acharGit() !== null,
+            node: (await nodeDaMaquina()).versao,
             porta: await portaParaNovo(),
         };
     },
@@ -581,20 +586,22 @@ const acoes = {
         if (criacao) {
             throw new Error('Já há um projeto sendo criado.');
         }
+        const emTs = pedido.tipo === 'typescript';
         const php = preferencias.phps.find((p) => p.caminho === pedido.php);
-        if (!php) {
+        if (!php && !emTs) {
             throw new Error('Escolha uma versão do PHP.');
         }
         if (!mudandoPacotes()) {
             donoDoComposer = null;
         }
-        criacao = criarProjeto(pedido, { composer, php, git: acharGit(), etapa: (texto) => avisar('etapa', texto) });
+        const meios = { git: acharGit(), etapa: (texto) => avisar('etapa', texto) };
+        criacao = emTs ? nodeDaMaquina().then((node) => criarProjetoTypescript(pedido, { ...meios, npm, node })) : criarProjeto(pedido, { ...meios, composer, php });
         try {
             const criado = await criacao;
             if (criado) {
                 preferencias.pastaDosProjetos = pedido.onde;
-                preferencias.escolherPhp(criado.pasta, php.caminho);
-                preferencias.lembrarAutoria(pedido.autor, pedido.nome.split('/')[0]);
+                emTs || preferencias.escolherPhp(criado.pasta, php.caminho);
+                preferencias.lembrarAutoria(pedido.autor, emTs ? preferencias.empresa : pedido.nome.split('/')[0]);
             }
             return criado;
         } finally {
