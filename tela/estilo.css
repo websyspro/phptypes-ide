@@ -578,11 +578,11 @@ kbd { font: inherit; }
 #container-numeros dt { color: var(--fraco); }
 #container-numeros dd { margin: 0; user-select: text; }
 
-#rotas-lista { overflow: auto; }
+#rotas-lista { flex: 1; min-height: 0; overflow: auto; }
 #rotas-vazio { margin: 0 14px; color: var(--fraco); }
 #rotas-vazio p { margin: 0 0 12px; }
 #rotas-vazio .botao { color: var(--texto); background: var(--realce); }
-#rotas-cookies { flex: none; align-self: flex-start; margin: auto 6px 6px; }
+#rotas-cookies { flex: none; align-self: flex-start; margin: 4px 6px 6px; }
 .rota { display: flex; align-items: center; height: 28px; padding-right: 8px; }
 .rota:hover { background: var(--realce); }
 .rota.ativo { background: #2b3a36; box-shadow: inset 2px 0 var(--verde); }
@@ -728,3 +728,19 @@ select { appearance: none; padding-right: 32px !important; background-image: url
 #workspaces-cards small { color: var(--fraco); }
 #workspaces-cards .acoes { display: flex; justify-content: flex-end; gap: 4px; padding: 0 8px 8px; }
 #pasta-variaveis .par input { min-width: 0; }
+/* Os ambientes ficam no fim da lateral, e as pastas rolam no espaço que sobra */
+#rotas-vazio:not([hidden]) ~ #rotas-lista { flex: none; }
+#ambientes { display: flex; flex: none; flex-direction: column; height: 152px; margin-top: auto; border-top: 1px solid var(--linha); }
+#ambientes[hidden] { display: none; }
+#ambientes .titulo { flex: none; }
+#ambientes-lista { flex: 1; min-height: 0; overflow: auto; }
+.ambiente { display: flex; align-items: center; height: 26px; padding-right: 6px; }
+.ambiente:hover { background: var(--realce); }
+.ambiente:focus-within { background: #232b2e; box-shadow: inset 2px 0 var(--fraco); }
+.ambiente > button:first-child { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; height: 100%; padding-left: 16px; text-align: left; }
+.ambiente span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ambiente i { flex: none; width: 7px; height: 7px; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--fraco); }
+.ambiente > button[aria-pressed="true"] i { background: var(--verde); box-shadow: none; }
+.ambiente .icone { flex: none; width: 24px; height: 24px; opacity: 0; }
+.ambiente:hover .icone, .ambiente .icone:focus-visible { opacity: 1; }
+#ambientes .nada { margin: 4px 16px; color: var(--fraco); }

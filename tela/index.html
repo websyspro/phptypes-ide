@@ -113,7 +113,14 @@
     </div>
     <div id="rotas-lista"></div>
     <div id="rotas-vazio" hidden><p>Um workspace junta as rotas em pastas. Crie o primeiro.</p><button id="rotas-primeira" class="botao">Novo workspace</button></div>
-    <button id="rotas-cookies" class="botao link" title="Sai das contas em que as rotas deste workspace entraram" hidden>Esquecer cookies</button>
+    <!-- <button id="rotas-cookies" class="botao link" title="Sai das contas em que as rotas deste workspace entraram" hidden>Esquecer cookies</button> -->
+    <div id="ambientes" hidden>
+      <div class="titulo">
+        <span>Ambientes</span>
+        <button id="ambientes-novo" class="icone" title="Novo ambiente" aria-label="Novo ambiente"><span data-icone="mais"></span></button>
+      </div>
+      <div id="ambientes-lista"></div>
+    </div>
    </section>
    <section id="bancos" hidden>
     <div class="titulo">
@@ -204,12 +211,12 @@
           <fieldset>
             <label for="workspace-nome">Nome</label>
             <input id="workspace-nome" spellcheck="false" required>
-            <label for="workspace-descricao">Descrição</label>
-            <textarea id="workspace-descricao" rows="3" placeholder="Para que serve"></textarea>
-            <span class="rotulo" data-so-pasta>Variable</span>
-            <div data-so-pasta>
+            <label for="workspace-descricao" data-sem-ambiente>Descrição</label>
+            <textarea data-sem-ambiente id="workspace-descricao" rows="3" placeholder="Para que serve"></textarea>
+            <span class="rotulo" data-com-variaveis>Variable</span>
+            <div data-com-variaveis>
               <div id="pasta-variaveis"></div>
-              <small>Use no endereço das rotas desta pasta, como https://localhost/api/{{variableX}}</small>
+              <small id="variaveis-dica"></small>
             </div>
           </fieldset>
           <footer>

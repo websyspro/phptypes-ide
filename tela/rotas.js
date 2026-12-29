@@ -11,6 +11,7 @@ let abaDosWorkspaces = false;
 let editando = null; // o workspace que o formulário está mudando; null é um novo
 let daPasta = null; // { workspace, dentroDe, pasta } quando o formulário é de uma pasta; pasta null é uma nova
 let variaveis = []; // as que estão no formulário
+let doAmbiente = null; // { workspace, ambiente } quando o formulário é de um ambiente; ambiente null é um novo
 /** id => a última resposta, { erro } ou { enviando: true } */
 const respostas = new Map();
 let abaDasRotas = false; // a aba continua quando outra fica na frente
@@ -97,8 +98,11 @@ function atualizarRotas() {
 
 // ---------- A aba dos workspaces ----------
 
-const abasDosWorkspaces = () => (abaDosWorkspaces
-    ? [{ id: 'workspaces-pagina', nome: daPasta ? daPasta.pasta?.nome ?? 'Nova pasta' : 'Workspaces', desenho: daPasta ? 'pasta' : 'trocar', mostrar: () => mostrarWorkspaces(), fechar: fecharWorkspaces }] : []);
+function abasDosWorkspaces() {
+    const [nome, desenho] = daPasta ? [daPasta.pasta?.nome ?? 'Nova pasta', 'pasta']
+        : doAmbiente ? [doAmbiente.ambiente?.nome ?? 'Novo ambiente', 'ajustes'] : ['Workspaces', 'trocar'];
+    return abaDosWorkspaces ? [{ id: 'workspaces-pagina', nome, desenho, mostrar: () => mostrarWorkspaces(), fechar: fecharWorkspaces }] : [];
+}
 
 function mostrarWorkspaces() {
     deixarSo('workspaces-pagina');
@@ -120,16 +124,22 @@ function abrirFormulario(workspace = null) {
     if (workspaces === null) {
         return; // ainda não leu os guardados
     }
-    daPasta = null;
+    daPasta = doAmbiente = null;
     editando = workspace;
     preencherFormulario(workspace);
 }
 
 /** @param {object} dentroDe o workspace ou a pasta onde ela fica */
 function abrirFormularioDaPasta(workspace, dentroDe, pasta = null) {
-    editando = null;
+    editando = doAmbiente = null;
     daPasta = { workspace, dentroDe, pasta };
     preencherFormulario(pasta);
+}
+
+function abrirFormularioDoAmbiente(workspace, ambiente = null) {
+    editando = daPasta = null;
+    doAmbiente = { workspace, ambiente };
+    preencherFormulario(ambiente);
 }
 
 function preencherFormulario(item) {
@@ -137,7 +147,11 @@ function preencherFormulario(item) {
     $('workspace-descricao').value = item?.descricao ?? '';
     variaveis = item?.variaveis ?? [];
     desenharPares('pasta-variaveis', variaveis, (lista) => { variaveis = lista; });
-    document.querySelectorAll('#workspace-form [data-so-pasta]').forEach((e) => { e.hidden = daPasta === null; });
+    document.querySelectorAll('#workspace-form [data-com-variaveis]').forEach((e) => { e.hidden = !daPasta && !doAmbiente; });
+    document.querySelectorAll('#workspace-form [data-sem-ambiente]').forEach((e) => { e.hidden = doAmbiente !== null; });
+    $('variaveis-dica').textContent = doAmbiente
+        ? 'Com este ambiente escolhido, use {{nome}} no endereço. Ele vale mais que a variável de mesmo nome da pasta.'
+        : 'Use no endereço das rotas desta pasta, como https://localhost/api/{{variableX}}';
     mostrarFormulario(true);
     mostrarWorkspaces();
     $('workspace-nome').focus();
@@ -149,7 +163,8 @@ function mostrarFormulario(mostrar) {
     $('workspaces-lista-titulo').hidden = mostrar;
     $('workspaces-cards').hidden = mostrar;
     $('workspaces-titulo').textContent = daPasta ? (daPasta.pasta ? 'Editar pasta' : `Nova pasta em ${daPasta.dentroDe.nome}`)
-        : editando ? 'Editar workspace' : 'Novo workspace';
+        : doAmbiente ? (doAmbiente.ambiente ? 'Editar ambiente' : `Novo ambiente em ${doAmbiente.workspace.nome}`)
+            : editando ? 'Editar workspace' : 'Novo workspace';
 }
 
 /** Quem editava um workspace volta para os cards; o resto sai da aba. */
@@ -164,10 +179,21 @@ function salvarFormulario() {
         return;
     }
     const dados = { nome, descricao: $('workspace-descricao').value.trim() };
+    const limpas = variaveis.filter((v) => v.nome.trim() !== '').map((v) => ({ nome: v.nome.trim(), valor: v.valor.trim() }));
     mostrarFormulario(false);
-    if (daPasta) {
+    if (doAmbiente) {
+        const { workspace, ambiente } = doAmbiente;
+        const salvo = ambiente ?? { id: crypto.randomUUID() };
+        Object.assign(salvo, { nome, variaveis: limpas });
+        if (!ambiente) {
+            workspace.ambientes.push(salvo);
+            usarAmbiente(workspace, salvo);
+        }
+        guardarRotas();
+        fecharWorkspaces();
+    } else if (daPasta) {
         const { dentroDe, pasta } = daPasta;
-        Object.assign(dados, { variaveis: variaveis.filter((v) => v.nome.trim() !== '').map((v) => ({ nome: v.nome.trim(), valor: v.valor.trim() })) });
+        Object.assign(dados, { variaveis: limpas });
         pasta ? Object.assign(pasta, dados) : dentroDe.pastas.push({ id: crypto.randomUUID(), ...dados, pastas: [], rotas: [] });
         fechados.delete(dentroDe.id);
         guardarRotas();
@@ -177,7 +203,7 @@ function salvarFormulario() {
         guardarRotas();
         desenharWorkspaces();
     } else {
-        const novo = { id: crypto.randomUUID(), ...dados, pastas: [] };
+        const novo = { id: crypto.randomUUID(), ...dados, pastas: [], ambientes: [] };
         workspaces.push(novo);
         usarWorkspace(novo);
         guardarRotas();
@@ -212,6 +238,40 @@ function usarWorkspace(workspace) {
     desenharRotas();
     desenharAbas();
     voltarAoArquivo();
+}
+
+// ---------- Ambientes ----------
+
+/** O escolhido em cada workspace; pode não haver nenhum. */
+const ambienteAtual = (workspace) => workspace.ambientes.find((a) => a.id === localStorage.getItem(`ambiente-${workspace.id}`)) ?? null;
+
+function usarAmbiente(workspace, ambiente) {
+    localStorage.setItem(`ambiente-${workspace.id}`, ambiente?.id ?? '');
+}
+
+async function excluirAmbiente(workspace, ambiente) {
+    if (await confirmar({ titulo: `Excluir o ambiente ${ambiente.nome}?`, texto: 'As variáveis dele são apagadas junto.', botao: 'Excluir' })) {
+        workspace.ambientes.splice(workspace.ambientes.indexOf(ambiente), 1);
+        doAmbiente?.ambiente === ambiente && abaDosWorkspaces && fecharWorkspaces();
+        guardarRotas();
+    }
+}
+
+function desenharAmbientes(workspace) {
+    $('ambientes').hidden = workspace === null;
+    const emUso = workspace && ambienteAtual(workspace);
+    $('ambientes-lista').replaceChildren(...(workspace?.ambientes ?? []).map((ambiente) => {
+        const escolhido = ambiente === emUso;
+        const escolher = criar('button', { title: escolhido ? 'Em uso. Clique para não usar ambiente.' : `Usar ${ambiente.nome}`, onclick: () => {
+            usarAmbiente(workspace, escolhido ? null : ambiente);
+            desenharRotas();
+        } }, criar('i'), criar('span', { textContent: ambiente.nome }));
+        escolher.setAttribute('aria-pressed', escolhido);
+        const linha = criar('div', { className: 'ambiente' }, escolher, maisOpcoes(workspace, ambiente, ambiente.nome));
+        linha.dataset.id = ambiente.id;
+        return linha;
+    }));
+    workspace?.ambientes.length === 0 && $('ambientes-lista').append(criar('p', { className: 'nada', textContent: 'Nenhum ambiente ainda.' }));
 }
 
 // ---------- Arrastar ----------
@@ -282,6 +342,13 @@ const itensDePosicao = (lista, coisa) => [
 
 /** @returns {?any[]} o menu da pasta ou da rota com este id */
 function menuDe(workspace, id) {
+    const ambiente = workspace.ambientes.find((a) => a.id === id);
+    if (ambiente) {
+        return [
+            item('Editar', 'ajustes', () => abrirFormularioDoAmbiente(workspace, ambiente), 'Ctrl+E'),
+            item('Excluir', 'lixeira', () => tentar(() => excluirAmbiente(workspace, ambiente)), 'Ctrl+Delete'),
+        ];
+    }
     const dentroDe = [workspace, ...todasAsPastas(workspace.pastas)].find((p) => p.pastas.some((f) => f.id === id));
     if (dentroDe) {
         const pasta = dentroDe.pastas.find((p) => p.id === id);
@@ -309,7 +376,7 @@ const maisOpcoes = (workspace, coisa, nome) => botaoDeIcone('pontos', `Mais opç
 });
 
 /** A pasta ou rota em foco, ou a do menu aberto. */
-const linhaEmFoco = () => document.activeElement?.dataset.daLinha ?? document.activeElement?.closest('#rotas-lista > :is(.pasta, .rota)')?.dataset.id;
+const linhaEmFoco = () => document.activeElement?.dataset.daLinha ?? document.activeElement?.closest(':is(#rotas-lista, #ambientes-lista) > :is(.pasta, .rota, .ambiente)')?.dataset.id;
 
 /** Com uma pasta ou rota em foco, estas teclas são dela. @returns {boolean} true se a tecla era dela */
 function usarAtalhoDasRotas(e) {
@@ -370,8 +437,9 @@ function desenharRotas() {
     const workspace = workspaceAtual();
     const emFoco = linhaEmFoco(); // redesenhar não pode tirar o foco dela
     $('rotas-vazio').hidden = workspace !== null;
-    $('rotas-cookies').hidden = !workspace || contarRotas(workspace.pastas) === 0;
+    // $('rotas-cookies').hidden = !workspace || contarRotas(workspace.pastas) === 0;
     if (workspace === null) {
+        desenharAmbientes(null);
         $('rotas-lista').replaceChildren();
         return;
     }
@@ -403,7 +471,8 @@ function desenharRotas() {
     };
     $('rotas-lista').replaceChildren(cabeca, ...(workspace.pastas.length === 0 ? [criar('p', { className: 'nada', textContent: 'Crie uma pasta para as rotas.' })]
         : workspace.pastas.flatMap((pasta) => linhasDaPasta(pasta, workspace, 0))));
-    emFoco && $('rotas-lista').querySelector(`[data-id="${emFoco}"] > button`)?.focus();
+    desenharAmbientes(workspace);
+    emFoco && $('rotas').querySelector(`[data-id="${emFoco}"] > button`)?.focus();
 }
 
 function abrirRota(rota) {
@@ -460,6 +529,7 @@ async function excluirPasta(dentroDe, pasta) {
 async function excluirWorkspace(workspace) {
     if (await confirmar({ titulo: `Excluir o workspace ${workspace.nome}?`, texto: 'As pastas e as rotas dele são apagadas junto.', botao: 'Excluir' })) {
         fecharFormularioDe(todasAsPastas(workspace.pastas));
+        doAmbiente?.workspace === workspace && abaDosWorkspaces && fecharWorkspaces();
         workspaces.splice(workspaces.indexOf(workspace), 1);
         depoisDeTirar();
         abaDosWorkspaces && desenharWorkspaces();
@@ -553,12 +623,12 @@ function desenharPares(id, pares, aoMudar) {
     $(id).replaceChildren(...[...pares, { nome: '', valor: '' }].map(linhaNova));
 }
 
-/** Troca cada {{nome}} do endereço pelo valor. Vale a variável da pasta mais de dentro. */
-function aplicarVariaveis(endereco, caminho) {
+/** Troca cada {{nome}} do endereço pelo valor. Vale a do ambiente escolhido e, depois, a da pasta mais de dentro. */
+function aplicarVariaveis(endereco, caminho, ambiente) {
     return endereco.replace(/\{\{\s*([^{}]*?)\s*\}\}/g, (_, nome) => {
-        const variavel = caminho.toReversed().flatMap((p) => p.variaveis).find((v) => v.nome === nome);
+        const variavel = [ambiente, ...caminho.toReversed()].flatMap((p) => p?.variaveis ?? []).find((v) => v.nome === nome);
         if (!variavel) {
-            throw new Error(`A pasta ${caminho.at(-1).nome} não tem a variável ${nome}. Crie em Editar pasta.`);
+            throw new Error(`Não achei a variável ${nome}. Crie no ambiente ou em Editar pasta.`);
         }
         return variavel.valor;
     });
@@ -574,7 +644,7 @@ async function enviarRota() {
     mostrarResposta();
     porSalvar !== null && guardarRotas();
     const resposta = await Promise.resolve()
-        .then(() => ponte.enviarRota(workspace.id, { ...rota, endereco: aplicarVariaveis(rota.endereco, caminho) }, projeto?.pasta ?? null))
+        .then(() => ponte.enviarRota(workspace.id, { ...rota, endereco: aplicarVariaveis(rota.endereco, caminho, ambienteAtual(workspace)) }, projeto?.pasta ?? null))
         .catch((e) => ({ erro: e.message }));
     respostas.set(rota.id, resposta);
     rota === rotaEscolhida() && mostrarResposta();
@@ -654,10 +724,11 @@ function ligarPartes(grupo) {
 function ligarRotas() {
     $('rotas-nova').onclick = () => abrirFormulario();
     $('rotas-primeira').onclick = () => abrirFormulario();
+    $('ambientes-novo').onclick = () => workspaceAtual() && abrirFormularioDoAmbiente(workspaceAtual());
     $('rotas-trocar').onclick = () => {
         if (workspaces !== null) {
             editando = null;
-            daPasta = null;
+            daPasta = doAmbiente = null;
             mostrarFormulario(workspaces.length === 0);
             mostrarWorkspaces();
         }
@@ -667,10 +738,10 @@ function ligarRotas() {
         e.preventDefault();
         salvarFormulario();
     };
-    $('rotas-cookies').onclick = () => tentar(async () => {
-        await ponte.esquecerCookiesDasRotas(workspaceAtual().id);
-        recado('Os cookies deste workspace foram esquecidos. As rotas saíram das contas.');
-    });
+    // $('rotas-cookies').onclick = () => tentar(async () => {
+        // await ponte.esquecerCookiesDasRotas(workspaceAtual().id);
+        // recado('Os cookies deste workspace foram esquecidos. As rotas saíram das contas.');
+    // });
     for (const [id, campo] of [['rota-nome', 'nome'], ['rota-metodo', 'metodo'], ['rota-endereco', 'endereco'], ['rota-token', 'token'], ['rota-tipo', 'tipo']]) {
         $(id).oninput = () => {
             mudouRota({ [campo]: $(id).value });
