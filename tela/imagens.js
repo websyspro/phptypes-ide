@@ -1,6 +1,6 @@
 'use strict';
-/* global ponte, $, criar, tentar, icone, deixarSo, desenharAbas, voltarAoArquivo, projeto, containers, consultarContainers, atualizarContainers, abrirFerramentasDoProjeto */
-/* exported abrirImagens, abasDasImagens, desenharImagens, imagensNaFrente, ligarImagens */
+/* global ponte, $, criar, tentar, icone, deixarSo, desenharAbas, voltarAoArquivo, projeto, containers, consultarContainers, atualizarContainers, abrirFerramentasDoProjeto, desenharContainers, recado */
+/* exported baixarImagem, abrirImagens, abasDasImagens, desenharImagens, imagensNaFrente, ligarImagens */
 
 // A aba do "+" do Docker: o estado do Docker, as imagens favoritas, a pesquisa e o download.
 
@@ -9,6 +9,7 @@ let favoritas = [];
 let achadas = null; // { itens, versao } | { erro } | 'lendo' | null (ainda não pesquisou)
 let consultaDeImagens = 0;
 let baixandoImagem = null; // a referência que está descendo
+let parteDaImagem = 0;
 
 const imagensNaFrente = () => !$('imagens-pagina').hidden;
 const comVersao = (ref) => (ref.includes(':') ? ref : `${ref}:latest`);
@@ -55,7 +56,7 @@ function desenharImagens() {
     $('imagens-projeto').hidden = projeto === null;
     const tem = jaBaixadas();
     $('favoritas-lista').replaceChildren(...(favoritas.length === 0 ? [criar('p', { textContent: 'Nenhuma favorita. Pesquise e marque a estrela.' })]
-        : favoritas.map((ref) => linhaDeImagem({ ref, tem }))));
+        : favoritas.map((ref) => cartaoDeImagem({ ref, tem }))));
     desenharAchadas(tem);
 }
 
@@ -71,11 +72,14 @@ function desenharAchadas(tem = jaBaixadas()) {
     } else if (achadas.itens.length === 0) {
         lista.replaceChildren(criar('p', { textContent: 'Nenhuma imagem com esse nome.' }));
     } else {
-        lista.replaceChildren(...achadas.itens.map((i) => linhaDeImagem({ ref: `${i.nome}${achadas.versao}`, tem, ...i })));
+        // o que já está nas favoritas aparece lá em cima, e não de novo aqui
+        const outras = achadas.itens.map((i) => ({ ...i, ref: `${i.nome}${achadas.versao}` })).filter((i) => !favoritas.includes(comVersao(i.ref)));
+        lista.replaceChildren(...(outras.length === 0 ? [criar('p', { textContent: 'As imagens com esse nome já estão nas favoritas.' })]
+            : outras.map((i) => cartaoDeImagem({ tem, ...i }))));
     }
 }
 
-function linhaDeImagem({ ref, tem, descricao, estrelas, oficial }) {
+function cartaoDeImagem({ ref, tem, descricao, estrelas, oficial }) {
     const completa = comVersao(ref);
     const favorita = favoritas.includes(completa);
     const baixada = tem.has(completa);
@@ -86,13 +90,17 @@ function linhaDeImagem({ ref, tem, descricao, estrelas, oficial }) {
         }) }, icone('estrela'));
     estrela.setAttribute('aria-pressed', favorita);
     estrela.setAttribute('aria-label', `${favorita ? 'Tirar' : 'Guardar'} ${completa}`);
-    const baixar = criar('button', { type: 'button', className: 'botao baixar', title: baixada ? 'Baixar de novo traz a versão mais nova' : `Baixar ${completa}`,
-        disabled: baixandoImagem !== null, onclick: () => tentar(() => baixarImagem(completa)) },
-    icone('baixar'), baixandoImagem === completa ? 'Baixando…' : baixada ? 'Atualizar' : 'Baixar');
-    const sobre = [oficial && 'Oficial', estrelas !== undefined && `★ ${estrelas.toLocaleString('pt-BR')}`, baixada && 'já baixada', descricao].filter(Boolean).join(' · ');
-    const linha = criar('div', { className: 'imagem-do-hub' }, criar('div', {}, criar('b', { textContent: completa }), criar('small', { textContent: sobre, title: descricao ?? '' })), estrela, baixar);
-    linha.dataset.ref = completa;
-    return linha;
+    // quem já está baixada se atualiza pela lista de imagens, ao lado
+    const pe = baixada ? criar('span', { className: 'ja-baixada', textContent: '✓ Baixada' })
+        : criar('button', { type: 'button', className: 'botao baixar', title: `Baixar ${completa}`, disabled: baixandoImagem !== null,
+            onclick: () => tentar(() => baixarImagem(completa)) }, icone('baixar'), baixandoImagem === completa ? 'Baixando…' : 'Baixar');
+    const numeros = [oficial && 'Oficial', estrelas !== undefined && `★ ${estrelas.toLocaleString('pt-BR')}`].filter(Boolean).join(' · ');
+    const [nome, versao] = completa.split(':');
+    const cartao = criar('div', { className: 'imagem-do-hub', title: completa }, estrela,
+        criar('b', { textContent: nome }), criar('small', { textContent: versao }),
+        criar('p', { textContent: descricao ?? '', title: descricao ?? '' }), criar('small', { textContent: numeros }), pe);
+    cartao.dataset.ref = completa;
+    return cartao;
 }
 
 /** "redis:7" pesquisa redis, e os botões dos resultados baixam a versão 7. */
@@ -116,22 +124,38 @@ function andamentoDaImagem(texto, parte = null, classe = '') {
     $('imagens-barra').value = parte ?? 0;
 }
 
-async function baixarImagem(ref) {
+async function baixarImagem(ref, daLista = false) {
     if (baixandoImagem) {
         return;
     }
     baixandoImagem = ref;
+    parteDaImagem = 0;
     andamentoDaImagem(`Baixando ${ref}… 0%`, 0);
     desenharImagens();
+    desenharContainers();
     try {
         const terminou = await ponte.baixarImagem(ref);
-        andamentoDaImagem(terminou ? `Imagem ${ref} baixada com sucesso` : 'Download cancelado.', null, terminou ? 'certo' : '');
+        const fim = terminou ? `Imagem ${ref} ${daLista ? 'atualizada' : 'baixada'} com sucesso` : 'Download cancelado.';
+        andamentoDaImagem(fim, null, terminou ? 'certo' : '');
+        daLista && recado(`${fim}.`);
     } catch (e) {
         andamentoDaImagem(e.message, null, 'erro');
+        daLista && recado(e.message);
     } finally {
         baixandoImagem = null;
         await consultarContainers(); // a lista da lateral e o "já baixada"
     }
+}
+
+/** O percentual aparece no rodapé da aba e na linha da imagem, ao lado. */
+function andarImagem(ref, parte) {
+    if (ref !== baixandoImagem) {
+        return;
+    }
+    parteDaImagem = parte;
+    andamentoDaImagem(`Baixando ${ref}… ${parte}%`, parte);
+    const linha = [...$('imagens-lista').children].find((l) => l.dataset.imagem === ref);
+    linha && (linha.querySelector('small').textContent = `atualizando… ${parte}%`);
 }
 
 function ligarImagens() {
@@ -144,5 +168,5 @@ function ligarImagens() {
     $('imagens-ligar').onclick = () => $('docker-abrir').click();
     $('imagens-cancelar').onclick = () => tentar(() => ponte.cancelarImagem());
     $('imagens-ferramentas').onclick = abrirFerramentasDoProjeto;
-    ponte.ao('imagem', ({ ref, parte }) => ref === baixandoImagem && andamentoDaImagem(`Baixando ${ref}… ${parte}%`, parte));
+    ponte.ao('imagem', ({ ref, parte }) => andarImagem(ref, parte));
 }

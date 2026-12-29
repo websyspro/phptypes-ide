@@ -1,5 +1,5 @@
 'use strict';
-/* global ponte, $, criar, tentar, icone, ferramenta, projeto, voltarAoArquivo, deixarSo, desenharAbas, abrirMenuEm, fecharMenu, recado, abrirExec, fecharExec, imagensNaFrente, desenharImagens */
+/* global ponte, $, criar, tentar, icone, ferramenta, projeto, voltarAoArquivo, deixarSo, desenharAbas, abrirMenuEm, fecharMenu, recado, abrirExec, fecharExec, imagensNaFrente, desenharImagens, baixarImagem, baixandoImagem, parteDaImagem */
 
 const ESPERA_DOS_CONTAINERS = 4000; // a lista
 const ESPERA_DO_CONTAINER = 2000; // o log e os números da aba
@@ -250,9 +250,17 @@ function linhaComLixeira({ tipo, ref, nome, rotulo = nome, detalhe, cor, dica, p
 }
 
 const linhaDaImagem = ({ ref, nome, tag, tamanho, emUso }) => {
-    const linha = linhaComLixeira({ tipo: 'imagem', ref, nome, rotulo: `${nome}:${tag}`, detalhe: `${tag} / ${tamanho}`, cor: emUso ? 'running' : '',
-        dica: `${nome}:${tag}\n${tamanho}\n${emUso ? 'usada por um container' : 'sem container'}`, presa: emUso ? 'Usada por um container. Exclua o container antes.' : '' });
-    linha.dataset.imagem = `${nome}:${tag}`;
+    const completa = `${nome}:${tag}`;
+    const baixando = baixandoImagem === completa;
+    const linha = linhaComLixeira({ tipo: 'imagem', ref, nome, rotulo: completa, detalhe: baixando ? `atualizando… ${parteDaImagem}%` : `${tag} / ${tamanho}`, cor: emUso ? 'running' : '',
+        dica: `${completa}\n${tamanho}\n${emUso ? 'usada por um container' : 'sem container'}`, presa: emUso ? 'Usada por um container. Exclua o container antes.' : '' });
+    linha.dataset.imagem = completa;
+    // atualizar é baixar de novo a mesma versão; uma imagem sem nome não tem de onde
+    const semNome = completa.includes('<none>');
+    const atualizar = criar('button', { className: `icone atualizar${baixando ? ' girando' : ''}`, title: semNome ? 'Sem nome, não há de onde atualizar' : `Atualizar ${completa}`,
+        disabled: semNome || baixandoImagem !== null, onclick: () => tentar(() => baixarImagem(completa, true)) }, icone('recarregar'));
+    atualizar.setAttribute('aria-label', `Atualizar ${completa}`);
+    linha.lastChild.before(atualizar, criar('span', { className: 'separador' }));
     return linha;
 };
 

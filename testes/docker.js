@@ -222,18 +222,19 @@ async function testar(tela) {
     await js("desenharImagens()");
     await js("$('imagens-termo').value = 'redis:7'; $('imagens-pesquisar').click()");
     await ate('pesquisando mostra o spinner', "!!$('imagens-resultados').querySelector('.spinner')");
-    await ate('lista as imagens achadas', "$('imagens-resultados').querySelectorAll('.imagem-do-hub').length === 2 && $('imagens-resultados').innerText.includes('bitnami/redis:7')");
+    await ate('lista as imagens achadas', "$('imagens-resultados').querySelectorAll('.imagem-do-hub').length === 1 && !!$('imagens-resultados').querySelector('[data-ref=\\'bitnami/redis:7\\']')");
     const doResultado = (ref, o) => `$('imagens-resultados').querySelector('[data-ref="${ref}"] ${o}')`;
     await js(`${doResultado('bitnami/redis:7', '.estrela')}.click()`);
+    await ate('a favoritada sai da pesquisa', "$('imagens-resultados').querySelectorAll('.imagem-do-hub').length === 0 && $('imagens-resultados').innerText.includes('já estão nas favoritas')");
     await ate('a estrela guarda nas favoritas', "!!$('favoritas-lista').querySelector('[data-ref=\\'bitnami/redis:7\\']')");
     segurarDownload = 1500;
-    await js(`${doResultado('redis:7', '.baixar')}.click()`);
+    await js("$('favoritas-lista').querySelector('[data-ref=\\'redis:7\\'] .baixar').click()");
     await ate('mostra o percentual do download', "/^Baixando redis:7… 35%$/.test($('imagens-aviso').textContent) && !$('imagens-barra').hidden");
     await foto('66-imagens');
     await ate('avisa que baixou', "$('imagens-aviso').textContent === 'Imagem redis:7 baixada com sucesso' && $('imagens-barra').hidden");
     assert(pedidosDeImagem.at(-1).includes('fromImage=redis&tag=7'), pedidosDeImagem.at(-1));
     segurarDownload = 3000;
-    await js(`${doResultado('bitnami/redis:7', '.baixar')}.click()`);
+    await js("$('favoritas-lista').querySelector('[data-ref=\\'bitnami/redis:7\\'] .baixar').click()");
     await ate('começa outro download', "!$('imagens-cancelar').hidden");
     await js("$('imagens-cancelar').click()");
     await ate('cancela o download', "$('imagens-aviso').textContent === 'Download cancelado.'");
@@ -264,7 +265,15 @@ async function testar(tela) {
         const liberados = () => js("[...$('menu').querySelectorAll('button')].filter((b) => !b.disabled).map((b) => b.querySelector('span').textContent).join()");
         await ate('lista o container de outro projeto', `${linha}?.innerText.replace(/\\s+/g, ' ').trim() === 'outro mysql:8.4 / 3307'`);
         const imagem = (nome) => `document.querySelector('[data-imagem="${nome}"]')`;
-        await ate('imagem em uso não se exclui', `${imagem('mysql:8.4')}?.querySelector('button').disabled`);
+        await ate('imagem em uso não se exclui', `${imagem('mysql:8.4')}?.querySelector('.lixeira').disabled`);
+        // atualizar é baixar de novo a mesma versão, mesmo com a imagem em uso
+        segurarDownload = 1500;
+        await js(`${imagem('mysql:8.4')}.querySelector('.atualizar').click()`);
+        await ate('a linha mostra o andamento', `/^atualizando… \\d+%$/.test(${imagem('mysql:8.4')}.querySelector('small').textContent) && !!${imagem('mysql:8.4')}.querySelector('.atualizar.girando')`);
+        await foto('64-atualizando');
+        await ate('avisa que atualizou', "$('recados').innerText.includes('Imagem mysql:8.4 atualizada com sucesso.')");
+        assert(pedidosDeImagem.at(-1).includes('fromImage=mysql&tag=8.4'), pedidosDeImagem.at(-1));
+        await ate('a linha volta ao normal', `!${imagem('mysql:8.4')}.querySelector('.atualizar').disabled`);
         await ate('lista as imagens e marca a que está em uso', `${imagem('mysql:8.4')}?.classList.contains('running') && ${imagem('redis:7')}?.textContent.includes('7 / 117MB') && !${imagem('redis:7')}.classList.contains('running')`);
         await abrirMenu();
         assert.strictEqual(await liberados(), 'Stop,Pause,Restart,Upload,Logs,Files,Exec,Stats');
@@ -435,7 +444,7 @@ async function testar(tela) {
         resposta = 0;
         await escolher('Excluir');
         await ate('exclui e fecha a aba', `!${linha} && containerAberto === null && !$('containers-vazio').hidden`);
-        const lixeira = (seletor) => `document.querySelector('${seletor} button')`;
+        const lixeira = (seletor) => `document.querySelector('${seletor} .lixeira')`;
         const abertos = () => js("[...document.querySelectorAll('.grupo-docker.aberto')].map((g) => g.dataset.grupo).join()");
         const abrirNaBarra = (grupo) => js(`document.querySelector('[data-grupo=${grupo}] h2 button').click()`);
         assert.strictEqual(await abertos(), 'containers', 'a ferramenta abre nos containers');
