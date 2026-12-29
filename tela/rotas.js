@@ -487,7 +487,7 @@ function abrirRota(rota) {
 }
 
 function novaRota(pasta) {
-    const rota = { id: crypto.randomUUID(), nome: '', metodo: 'GET', endereco: '/', token: '', cabecalhos: [], tipo: 'nenhum', corpo: '', campos: [], partes: [], formato: 'json', arquivo: '', consulta: '', variaveisDaConsulta: '' };
+    const rota = { id: crypto.randomUUID(), nome: '', metodo: 'GET', endereco: '/', token: '', acesso: 'nenhum', cabecalhos: [], tipo: 'nenhum', corpo: '', campos: [], partes: [], formato: 'json', arquivo: '', consulta: '', variaveisDaConsulta: '' };
     pasta.rotas.push(rota);
     fechados.delete(pasta.id);
     abrirRota(rota);
@@ -585,7 +585,12 @@ function mostrarRota() {
     $('rota-nome').value = rota.nome;
     $('rota-metodo').value = rota.metodo;
     $('rota-endereco').value = rota.endereco;
-    $('rota-token').value = rota.token;
+    for (const [id, campo] of CAMPOS_DO_ACESSO) {
+        $(id).value = rota[campo] ?? '';
+    }
+    $('rota-acesso-tipo').value = acessoDe(rota);
+    $('rota-onde-da-chave').value = rota.chaveNaConsulta ? 'consulta' : 'cabecalho';
+    mostrarTipoDoAcesso();
     $('rota-tipo').value = rota.tipo;
     $('rota-formato').value = rota.formato ?? 'json';
     if (editorDoCorpo.getValue() !== rota.corpo) {
@@ -743,6 +748,22 @@ async function enviarRota() {
         .catch((e) => ({ erro: e.message }));
     respostas.set(rota.id, resposta);
     rota === rotaEscolhida() && mostrarResposta();
+}
+
+// ---------- A autorização ----------
+
+const CAMPOS_DO_ACESSO = [['rota-token', 'token'], ['rota-usuario', 'usuario'], ['rota-senha', 'senha'], ['rota-chave', 'chave'], ['rota-valor-da-chave', 'valorDaChave']];
+
+/** Uma rota de antes, que só tinha o token, é Bearer. */
+const acessoDe = (rota) => rota.acesso ?? (rota.token ? 'bearer' : 'nenhum');
+
+function mostrarTipoDoAcesso() {
+    const tipo = acessoDe(rotaEscolhida());
+    for (const parte of $('rota-acesso').querySelectorAll('[data-acesso]')) {
+        parte.hidden = parte.dataset.acesso !== tipo;
+    }
+    $('rota-acesso-fim').hidden = tipo === 'nenhum';
+    $('rota-sem-acesso').hidden = tipo !== 'nenhum';
 }
 
 // ---------- O código da rota ----------
@@ -947,7 +968,7 @@ function marcarAbas() {
     const contar = (parte, quantos) => { aba(parte).querySelector('small').textContent = quantos || ''; };
     contar('rota-params', separarEndereco(rota.endereco).pares.length);
     contar('rota-cabecalhos', rota.cabecalhos.filter((c) => c.nome.trim() !== '').length);
-    aba('rota-acesso').classList.toggle('com-ponto', rota.token !== '');
+    aba('rota-acesso').classList.toggle('com-ponto', acessoDe(rota) !== 'nenhum');
     aba('rota-corpo').classList.toggle('com-ponto', rota.tipo !== 'nenhum');
 }
 
@@ -1023,8 +1044,8 @@ function ligarPartes(grupo) {
 }
 
 /** As opções do corpo respondem como um campo só: "value" é a marcada. */
-function fazerCampoDoTipo() {
-    const grupo = $('rota-tipo');
+function fazerCampoDeOpcoes(id) {
+    const grupo = $(id);
     Object.defineProperty(grupo, 'value', {
         get: () => grupo.querySelector('input:checked')?.value ?? 'nenhum',
         set: (tipo) => { grupo.querySelector(`input[value="${tipo}"]`).checked = true; },
@@ -1032,7 +1053,7 @@ function fazerCampoDoTipo() {
 }
 
 function ligarRotas() {
-    fazerCampoDoTipo();
+    fazerCampoDeOpcoes('rota-tipo');
     $('rota-codigo').onclick = () => mostrarCodigo($('codigo-lado').hidden);
     $('codigo-fechar').onclick = () => mostrarCodigo(false);
     $('codigo-linguagem').onchange = escreverCodigo;
@@ -1065,7 +1086,7 @@ function ligarRotas() {
         // await ponte.esquecerCookiesDasRotas(workspaceAtual().id);
         // recado('Os cookies deste workspace foram esquecidos. As rotas saíram das contas.');
     // });
-    for (const [id, campo] of [['rota-nome', 'nome'], ['rota-metodo', 'metodo'], ['rota-endereco', 'endereco'], ['rota-token', 'token'], ['rota-tipo', 'tipo']]) {
+    for (const [id, campo] of [['rota-nome', 'nome'], ['rota-metodo', 'metodo'], ['rota-endereco', 'endereco'], ...CAMPOS_DO_ACESSO, ['rota-tipo', 'tipo']]) {
         $(id).oninput = () => {
             mudouRota({ [campo]: $(id).value });
             campo === 'tipo' ? mostrarTipoDoCorpo() : desenharRotas();
@@ -1074,10 +1095,15 @@ function ligarRotas() {
         };
     }
     $('rota-ver-token').onclick = () => {
-        const mostrar = $('rota-token').type === 'password';
-        $('rota-token').type = mostrar ? 'text' : 'password';
+        const mostrar = $('rota-ver-token').getAttribute('aria-pressed') !== 'true';
+        for (const id of ['rota-token', 'rota-senha', 'rota-valor-da-chave']) {
+            $(id).type = mostrar ? 'text' : 'password';
+        }
         $('rota-ver-token').setAttribute('aria-pressed', mostrar);
     };
+    fazerCampoDeOpcoes('rota-acesso-tipo');
+    $('rota-acesso-tipo').oninput = () => { mudouRota({ acesso: $('rota-acesso-tipo').value }); mostrarTipoDoAcesso(); marcarAbas(); };
+    $('rota-onde-da-chave').onchange = (e) => mudouRota({ chaveNaConsulta: e.target.value === 'consulta' });
     $('rota-enviar').onclick = () => (respostas.get(rotaEscolhida().id)?.enviando ? tentar(() => ponte.cancelarRota(achar(escolhida).workspace.id)) : tentar(enviarRota));
     // Só nesta página: no editor, o Ctrl+Enter abre uma linha.
     const endereco = $('rota-endereco');

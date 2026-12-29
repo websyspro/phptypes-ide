@@ -102,6 +102,7 @@ async function testar(tela) {
     // Pedido com tudo
     await novaRotaNaPasta();
     await por('rota-nome', 'Criar livro');
+    await js("$('rota-acesso-tipo').querySelector('input[value=bearer]').click()");
     await por('rota-token', 'segredo-123');
     await par('rota-cabecalhos', 0, 'X-Loja', 'centro');
     await por('rota-tipo', 'texto');
@@ -352,6 +353,31 @@ async function testar(tela) {
     await por('rota-metodo', 'GET');
     await por('rota-endereco', '/eco?v={{variableX}}');
     console.log('ok mostra o código em cURL, JavaScript e PHP');
+
+    // Os tipos de autorização
+    const acessar = (tipo) => js(`$('rota-acesso-tipo').querySelector('input[value=${tipo}]').click()`);
+    const comAcesso = async () => JSON.parse((await enviar('/eco')).texto);
+    await js("document.querySelector('[data-parte=rota-acesso]').click()");
+    await acessar('basic');
+    await por('rota-usuario', 'joão');
+    await por('rota-senha', 's3nha');
+    assert.strictEqual((await comAcesso()).token, `Basic ${Buffer.from('joão:s3nha').toString('base64')}`);
+    await foto('108-autorizacao');
+    await acessar('apikey');
+    await por('rota-chave', 'X-Loja');
+    await por('rota-valor-da-chave', 'centro & sul');
+    let chegou = await comAcesso();
+    assert.deepStrictEqual([chegou.token, chegou.x], [null, 'centro & sul']);
+    await js("$('rota-onde-da-chave').value = 'consulta'; $('rota-onde-da-chave').dispatchEvent(new Event('change'))");
+    await por('rota-chave', 'api_key');
+    chegou = await comAcesso();
+    assert.deepStrictEqual([chegou.x, chegou.get.api_key], [null, 'centro & sul']);
+    assert((await js("ponte.codigoDaRota(rotaEscolhida(), null, 'curl').catch(() => ponte.codigoDaRota({ ...rotaEscolhida(), endereco: 'http://x.test/a' }, null, 'curl'))")).includes('api_key=centro+%26+sul'));
+    await acessar('nenhum');
+    assert.strictEqual((await comAcesso()).get.api_key, undefined);
+    await por('rota-endereco', '/eco?v={{variableX}}');
+    await js("document.querySelector('[data-parte=rota-params]').click()");
+    console.log('ok autoriza com Basic e API Key');
 
     // Ambientes
     await ate('a caixa dos ambientes', "!$('ambientes').hidden && $('ambientes').offsetHeight === 152 && $('ambientes').innerText.includes('Nenhum ambiente')");

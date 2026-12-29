@@ -269,8 +269,17 @@
             </div>
             <div id="rota-cabecalhos" class="pares" hidden></div>
             <div id="rota-acesso" hidden>
-              <div><input id="rota-token" type="password" placeholder="Cole o token" aria-label="Token" autocomplete="off" spellcheck="false"><button id="rota-ver-token" class="icone" title="Mostrar o token" aria-label="Mostrar o token" aria-pressed="false"><span data-icone="olho"></span></button></div>
-              <p>Vai no cabeçalho Authorization, como Bearer. Fica cifrado neste computador, fora do projeto.</p>
+              <div id="rota-acesso-tipo" role="radiogroup" aria-label="Tipo de autorização">
+                <label><input type="radio" name="rota-acesso-tipo" value="nenhum">Sem autorização</label>
+                <label><input type="radio" name="rota-acesso-tipo" value="bearer">Bearer Token</label>
+                <label><input type="radio" name="rota-acesso-tipo" value="basic">Basic Auth</label>
+                <label><input type="radio" name="rota-acesso-tipo" value="apikey">API Key</label>
+              </div>
+              <div data-acesso="bearer"><input id="rota-token" type="password" placeholder="Cole o token" aria-label="Token" autocomplete="off" spellcheck="false"></div>
+              <div data-acesso="basic"><input id="rota-usuario" placeholder="Usuário" aria-label="Usuário" autocomplete="off" spellcheck="false"><input id="rota-senha" type="password" placeholder="Senha" aria-label="Senha" autocomplete="off" spellcheck="false"></div>
+              <div data-acesso="apikey"><input id="rota-chave" placeholder="Chave, como X-API-Key" aria-label="Chave" autocomplete="off" spellcheck="false"><input id="rota-valor-da-chave" type="password" placeholder="Valor" aria-label="Valor" autocomplete="off" spellcheck="false"><select id="rota-onde-da-chave" aria-label="Onde a chave vai"><option value="cabecalho">No cabeçalho</option><option value="consulta">Nos Params</option></select></div>
+              <div id="rota-acesso-fim"><button id="rota-ver-token" type="button" class="icone" title="Mostrar o que está escondido" aria-label="Mostrar o que está escondido" aria-pressed="false"><span data-icone="olho"></span></button><p>Fica cifrado neste computador, fora do projeto.</p></div>
+              <p id="rota-sem-acesso">O pedido vai sem autorização.</p>
             </div>
           </section>
           <section aria-label="Código" id="codigo-lado" hidden>

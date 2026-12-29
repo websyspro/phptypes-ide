@@ -80,7 +80,9 @@ class Rotas {
             throw new Error('O pedido anterior ainda não terminou.');
         }
         const rota = conferir(pedido);
-        const { url, doProjeto } = enderecoDe(rota.endereco, servidor);
+        const endereco = enderecoDe(rota.endereco, servidor);
+        const { doProjeto } = endereco;
+        const url = comParam(endereco.url, autorizacaoDe(rota).param);
         const { cabecalhos, corpo } = await montar(rota);
         const inicio = performance.now();
         let parou = null;
@@ -108,8 +110,9 @@ class Rotas {
     /** O código que faz o mesmo pedido, em cURL, JavaScript ou PHP. */
     async codigo(pedido, servidor, linguagem) {
         const rota = conferir(pedido);
-        const { url } = enderecoDe(rota.endereco, servidor);
-        const { tipo, token, cabecalhos, arquivo, partes } = rota;
+        const { cabecalho: acesso, param } = autorizacaoDe(rota);
+        const url = comParam(enderecoDe(rota.endereco, servidor).url, param);
+        const { tipo, cabecalhos, arquivo, partes } = rota;
         // os arquivos não são lidos: o código aponta para eles
         const porArquivo = tipo === 'binario' || tipo === 'multipart';
         const { corpo, tipoDoCorpo } = porArquivo ? { corpo: '', tipoDoCorpo: tipo === 'binario' ? tipoDoArquivo(arquivo) : null } : await corpoDe(rota);
@@ -118,7 +121,7 @@ class Rotas {
         return ESCRITORES[Object.hasOwn(ESCRITORES, linguagem) ? linguagem : 'curl']({
             metodo: rota.metodo, url,
             cabecalhos: [
-                ...(token && !tem('authorization') ? [['Authorization', `Bearer ${token}`]] : []),
+                ...(acesso && !tem(acesso[0].toLowerCase()) ? [acesso] : []),
                 // no form-data, quem envia é que cria a fronteira
                 ...(tipo !== 'nenhum' && tipoDoCorpo && !tem('content-type') ? [['Content-Type', tipoDoCorpo]] : []),
                 ...escritos,
@@ -153,7 +156,7 @@ const conferirWorkspace = (w) => ({ id: String(w.id), nome: String(w.nome), desc
     ambientes: (w.ambientes ?? []).map((a) => ({ id: String(a.id), nome: String(a.nome), variaveis: pares(a.variaveis) })) });
 
 /** Só o que a IDE conhece, no formato certo. */
-function conferir({ id, nome, metodo, endereco, token, cabecalhos, tipo, corpo, campos, params, partes, formato, arquivo, consulta, variaveisDaConsulta }) {
+function conferir({ id, nome, metodo, endereco, token, cabecalhos, tipo, corpo, campos, params, partes, formato, arquivo, consulta, variaveisDaConsulta, acesso, usuario, senha, chave, valorDaChave, chaveNaConsulta }) {
     if (!METODOS.includes(metodo)) {
         throw new Error('Método desconhecido.');
     }
@@ -164,6 +167,9 @@ function conferir({ id, nome, metodo, endereco, token, cabecalhos, tipo, corpo, 
         id: String(id), nome: String(nome ?? ''), metodo, endereco: String(endereco ?? '').trim(), token: String(token ?? '').trim(),
         cabecalhos: pares(cabecalhos), tipo: Object.hasOwn(TIPOS, tipo) ? tipo : 'nenhum', corpo: String(corpo ?? ''), campos: pares(campos),
         params: pares(params), // só as descrições: os nomes e valores estão no endereço
+        // as rotas de antes só tinham o token
+        acesso: ['nenhum', 'bearer', 'basic', 'apikey'].includes(acesso) ? acesso : String(token ?? '').trim() ? 'bearer' : 'nenhum',
+        usuario: String(usuario ?? ''), senha: String(senha ?? ''), chave: String(chave ?? '').trim(), valorDaChave: String(valorDaChave ?? ''), chaveNaConsulta: Boolean(chaveNaConsulta),
         partes: (Array.isArray(partes) ? partes : []).map((x) => ({ nome: String(x.nome ?? ''), tipo: x.tipo === 'arquivo' ? 'arquivo' : 'texto', valor: String(x.valor ?? '') })),
         formato: Object.hasOwn(FORMATOS, formato) ? formato : 'json', arquivo: String(arquivo ?? ''),
         consulta: String(consulta ?? ''), variaveisDaConsulta: String(variaveisDaConsulta ?? ''),
@@ -184,14 +190,38 @@ function enderecoDe(texto, servidor) {
     return { url: new URL(inteiro).href, doProjeto };
 }
 
+/** O que o tipo de autorização põe no pedido: um cabeçalho ou, na API Key, um param. */
+function autorizacaoDe({ acesso, token, usuario, senha, chave, valorDaChave, chaveNaConsulta }) {
+    if (acesso === 'bearer' && token) {
+        return { cabecalho: ['Authorization', `Bearer ${token}`] };
+    }
+    if (acesso === 'basic' && (usuario || senha)) {
+        return { cabecalho: ['Authorization', `Basic ${Buffer.from(`${usuario}:${senha}`).toString('base64')}`] };
+    }
+    if (acesso === 'apikey' && chave) {
+        return chaveNaConsulta ? { param: [chave, valorDaChave] } : { cabecalho: [chave, valorDaChave] };
+    }
+    return {};
+}
+
+function comParam(url, param) {
+    if (!param) {
+        return url;
+    }
+    const com = new URL(url);
+    com.search += `${com.search ? '&' : '?'}${new URLSearchParams([param])}`;
+    return com.href;
+}
+
 /** O que a pessoa escreveu nos cabeçalhos vale mais que o que a IDE poria. */
 async function montar(rota) {
-    const { token, cabecalhos, tipo } = rota;
+    const { cabecalhos, tipo } = rota;
+    const { cabecalho: acesso } = autorizacaoDe(rota);
     const escritos = cabecalhos.filter(({ nome }) => nome.trim() !== '').map(({ nome, valor }) => [nome.trim(), valor.trim()]);
     const tem = (nome) => escritos.some(([n]) => n.toLowerCase() === nome);
     const { corpo, tipoDoCorpo } = await corpoDe(rota);
     const daIde = [
-        ...(token && !tem('authorization') ? [['Authorization', `Bearer ${token}`]] : []),
+        ...(acesso && !tem(acesso[0].toLowerCase()) ? [acesso] : []),
         ...(tipo !== 'nenhum' && !tem('content-type') ? [['Content-Type', tipoDoCorpo]] : []),
         ...(tem('accept') ? [] : [['Accept', '*/*']]),
     ];
