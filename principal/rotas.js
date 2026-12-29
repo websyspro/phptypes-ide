@@ -119,6 +119,7 @@ const pares = (lista) => (Array.isArray(lista) ? lista : []).map((p) => ({ nome:
 const conferirPasta = (p) => ({ id: String(p.id), nome: String(p.nome), descricao: String(p.descricao ?? ''), variaveis: pares(p.variaveis), pastas: (p.pastas ?? []).map(conferirPasta), rotas: p.rotas.map(conferir) });
 
 const conferirWorkspace = (w) => ({ id: String(w.id), nome: String(w.nome), descricao: String(w.descricao ?? ''), pastas: w.pastas.map(conferirPasta),
+    ambiente: w.ambiente === undefined ? undefined : String(w.ambiente), // o padrão dele; '' é nenhum
     ambientes: (w.ambientes ?? []).map((a) => ({ id: String(a.id), nome: String(a.nome), variaveis: pares(a.variaveis) })) });
 
 /** Só o que a IDE conhece, no formato certo. */

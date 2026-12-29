@@ -242,11 +242,14 @@ function usarWorkspace(workspace) {
 
 // ---------- Ambientes ----------
 
-/** O escolhido em cada workspace; pode não haver nenhum. */
-const ambienteAtual = (workspace) => workspace.ambientes.find((a) => a.id === localStorage.getItem(`ambiente-${workspace.id}`)) ?? null;
+/** O padrão do workspace, guardado com ele: pode não haver nenhum. */
+const ambienteAtual = (workspace) => {
+    const id = workspace.ambiente ?? localStorage.getItem(`ambiente-${workspace.id}`); // onde a escolha ficava antes
+    return workspace.ambientes.find((a) => a.id === id) ?? null;
+};
 
 function usarAmbiente(workspace, ambiente) {
-    localStorage.setItem(`ambiente-${workspace.id}`, ambiente?.id ?? '');
+    workspace.ambiente = ambiente?.id ?? '';
 }
 
 async function excluirAmbiente(workspace, ambiente) {
@@ -264,7 +267,7 @@ function desenharAmbientes(workspace) {
         const escolhido = ambiente === emUso;
         const escolher = criar('button', { title: escolhido ? 'Em uso. Clique para não usar ambiente.' : `Usar ${ambiente.nome}`, onclick: () => {
             usarAmbiente(workspace, escolhido ? null : ambiente);
-            desenharRotas();
+            guardarRotas();
         } }, icone(escolhido ? 'feito' : 'circulo'), criar('span', { textContent: ambiente.nome }));
         escolher.setAttribute('aria-pressed', escolhido);
         const linha = criar('div', { className: 'ambiente' }, escolher, maisOpcoes(workspace, ambiente, ambiente.nome));

@@ -283,6 +283,11 @@ async function testar(tela) {
     await js("$('workspace-cancelar').click()");
     assert.strictEqual((await js('ponte.lerRotas()'))[0].ambientes[0].variaveis[0].valor, 'producao');
     await foto('98-ambientes');
+    const doWorkspace = async () => (await js('ponte.lerRotas()'))[0];
+    await pausa(200);
+    assert.strictEqual((await doWorkspace()).ambiente, (await doWorkspace()).ambientes[0].id, 'o escolhido fica guardado no workspace');
+    await js("localStorage.clear(); workspaces = null; carregarRotas()"); // como ao abrir a IDE de novo
+    await ate('já vem escolhido', "document.querySelector('.ambiente [aria-pressed=true] span')?.textContent === 'Produção'");
     await js("for (let i = 0; i < 25; i++) { workspaceAtual().pastas.push({ id: 'x' + i, nome: 'Extra ' + i, descricao: '', variaveis: [], pastas: [], rotas: [] }); } desenharRotas()");
     await ate('as pastas rolam e os ambientes ficam', "$('rotas-lista').scrollHeight > $('rotas-lista').clientHeight && $('ambientes').offsetHeight === 152 && $('ambientes').getBoundingClientRect().bottom <= innerHeight");
     await foto('99-rolagem');
