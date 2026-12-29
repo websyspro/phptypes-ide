@@ -728,6 +728,10 @@ select { appearance: none; padding-right: 32px !important; background-image: url
 #workspaces-cards small { color: var(--fraco); }
 #workspaces-cards .acoes { display: flex; justify-content: flex-end; gap: 4px; padding: 0 8px 8px; }
 #pasta-variaveis .par input { min-width: 0; }
+/* O Valor vai até o fim do formulário, e o X de tirar fica dentro dele */
+#pasta-variaveis .par { position: relative; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+#pasta-variaveis .par .icone { position: absolute; top: 4px; right: 4px; width: 24px; height: 24px; }
+#workspaces-pagina #pasta-variaveis .par input:nth-child(2) { padding-right: 32px; }
 /* Os ambientes ficam no fim da lateral, e as pastas rolam no espaço que sobra */
 #rotas-vazio:not([hidden]) ~ #rotas-lista { flex: none; }
 #ambientes { display: flex; flex: none; flex-direction: column; height: 152px; margin-top: auto; border-top: 1px solid var(--linha); }
