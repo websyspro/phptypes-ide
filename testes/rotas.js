@@ -283,7 +283,7 @@ async function testar(tela) {
     await js("$('workspace-cancelar').click()");
     assert.strictEqual((await js('ponte.lerRotas()'))[0].ambientes[0].variaveis[0].valor, 'producao');
     await foto('98-ambientes');
-    const marcas = () => js(`[...document.querySelectorAll('#rota-endereco mark')].map((m) => m.textContent + '|' + m.className + '|' + m.dataset.dica.split('\\n')[0]).join()`);
+    const marcas = () => js(`[...document.querySelectorAll('#rota-cores mark')].map((m) => m.textContent + '|' + m.className + '|' + m.dataset.dica.split('\\n')[0]).join()`);
     // A lista ao escrever {{
     const escrever = (texto) => js(`{ const c = $('rota-endereco'); c.focus(); c.value = ${JSON.stringify(texto)}; c.setSelectionRange(c.value.length, c.value.length); c.dispatchEvent(new Event('input', { bubbles: true })); }`);
     const apertar = (key) => js(`$('rota-endereco').dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(key)}, bubbles: true, cancelable: true }))`);
@@ -306,42 +306,20 @@ async function testar(tela) {
     await apertar('Escape');
     await pausa(200);
     assert.match(await marcas(), /^\{\{variableX\}\}\|\|producao,\{\{sumiu\}\}\|falta\|/);
-    // Digitando de verdade
-    const texto = () => js("$('rota-endereco').value");
-    const digitar = async (t) => { for (const letra of t) { await tela.insertText(letra); await pausa(15); } };
-    const ctrl = (key, shiftKey = false) => js(`$('rota-endereco').dispatchEvent(new KeyboardEvent('keydown', { key: '${key}', ctrlKey: true, shiftKey: ${shiftKey}, bubbles: true, cancelable: true }))`);
-    await escrever('');
-    await js("esquecerPassos('')");
-    await digitar('{{host}}/{{variableX}}/fim');
-    await apertar('Escape');
-    assert.strictEqual(await texto(), '{{host}}/{{variableX}}/fim');
-    assert.strictEqual(await js("$('rota-endereco').querySelectorAll('mark').length"), 2);
-    const vaos = await js("(() => { const [a, b] = $('rota-endereco').querySelectorAll('mark'); return b.getBoundingClientRect().left - a.getBoundingClientRect().right; })()");
-    assert(vaos > 10, `espaço entre as variáveis: ${vaos}`);
-    await js("$('rota-endereco').setSelectionRange(8)"); // logo depois de {{host}}
-    await digitar(':80');
-    assert.strictEqual(await texto(), '{{host}}:80/{{variableX}}/fim', 'escreve no lugar do cursor');
-    assert.strictEqual(await js("$('rota-endereco').querySelector('mark').textContent"), '{{host}}', 'o que se escreve depois fica fora da variável');
-    await pausa(600);
-    await js("$('rota-endereco').setSelectionRange($('rota-endereco').value.length)");
-    await digitar('zz');
-    await ctrl('z');
-    assert.strictEqual(await texto(), '{{host}}:80/{{variableX}}/fim', 'Ctrl+Z desfaz');
-    await ctrl('y');
-    assert.strictEqual(await texto(), '{{host}}:80/{{variableX}}/fimzz', 'Ctrl+Y refaz');
-    await escrever('{{variableX}}/' + 'longo/'.repeat(60));
-    await apertar('Escape');
-    await js("$('rota-endereco').setSelectionRange($('rota-endereco').value.length)");
-    await digitar('final');
-    await ate('o endereço comprido rola até o cursor', "$('rota-endereco').scrollLeft > 0 && $('rota-endereco').scrollWidth - $('rota-endereco').scrollLeft - $('rota-endereco').clientWidth < 20");
-    console.log('ok digita no endereço com as variáveis afastadas');
+    assert.strictEqual(await js("$('rota-cores').textContent === $('rota-endereco').value"), true);
+    await js("$('rota-endereco').scrollLeft = 100000; $('rota-endereco').dispatchEvent(new Event('scroll'))");
+    await pausa(200);
+    const medidas = await js("(() => { const a = $('rota-endereco'), c = $('rota-cores'), x = getComputedStyle(a), y = getComputedStyle(c); return { campo: [a.scrollLeft, a.scrollWidth, x.fontFamily, x.fontSize, x.fontWeight, x.letterSpacing], cores: [c.scrollLeft, c.scrollWidth, y.fontFamily, y.fontSize, y.fontWeight, y.letterSpacing] }; })()");
+    console.log('medidas', JSON.stringify(medidas));
+    assert(medidas.campo[0] > 0 && Math.abs(medidas.campo[0] - medidas.cores[0]) <= 1, 'as cores acompanham o texto');
+    assert.deepStrictEqual(medidas.cores.slice(2), medidas.campo.slice(2), 'a mesma letra');
     await foto('101-cores-longo');
     await escrever('{{host}}:{{port}}/{{variableX}}/eco');
     await apertar('Escape');
-    await js("$('rota-endereco').scrollLeft = 0; $('rota-endereco').blur()");
+    await js("$('rota-endereco').scrollLeft = 0; rolarCores(); $('rota-endereco').blur()");
     await foto('102-cores');
     await js("document.querySelector('.ambiente > button').click()"); // sem ambiente, vale a pasta
-    await ate('as cores seguem o ambiente', "$('rota-endereco').querySelectorAll('mark')[2].dataset.dica.startsWith('eco')");
+    await ate('as cores seguem o ambiente', "$('rota-cores').querySelectorAll('mark')[2].dataset.dica.startsWith('eco')");
     await js("document.querySelector('.ambiente > button').click()");
     await escrever('/eco?v={{variableX}}');
     await apertar('Escape');

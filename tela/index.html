@@ -232,7 +232,10 @@
         <input id="rota-nome" placeholder="Nome da rota" aria-label="Nome da rota" spellcheck="false">
         <div id="rota-barra">
           <select id="rota-metodo" aria-label="Método"><option>GET</option><option>POST</option><option>PUT</option><option>PATCH</option><option>DELETE</option><option>HEAD</option><option>OPTIONS</option></select>
-          <div id="rota-endereco" role="textbox" aria-label="Endereço" contenteditable="plaintext-only" spellcheck="false" data-exemplo="/livros ou https://exemplo.com/livros"></div>
+          <div id="rota-caixa">
+            <div id="rota-cores" aria-hidden="true"></div>
+            <input id="rota-endereco" placeholder="/livros ou https://exemplo.com/livros" aria-label="Endereço" spellcheck="false">
+          </div>
           <button id="rota-enviar" class="botao principal" title="Ctrl+Enter">Enviar</button>
         </div>
         <div id="rota-sugestoes" role="listbox" aria-label="Variáveis" hidden></div>

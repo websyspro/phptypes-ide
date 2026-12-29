@@ -582,10 +582,7 @@ function mostrarRota() {
     fecharSugestoes();
     $('rota-nome').value = rota.nome;
     $('rota-metodo').value = rota.metodo;
-    if ($('rota-endereco').value !== rota.endereco) {
-        $('rota-endereco').value = rota.endereco;
-        esquecerPassos(rota.endereco);
-    }
+    $('rota-endereco').value = rota.endereco;
     $('rota-token').value = rota.token;
     $('rota-tipo').value = rota.tipo;
     if (editorDoCorpo.getValue() !== rota.corpo) {
@@ -744,126 +741,41 @@ function teclaNasSugestoes(e) {
     return true;
 }
 
-// ---------- O endereço e o caminho ----------
+// ---------- As cores do endereço e o caminho ----------
 
-/**
- * Um campo de texto comum não afasta nem colore um pedaço do que se escreve. O endereço é um bloco editável que
- * responde como um campo: "value", "selectionStart", "setSelectionRange" e "select".
- */
-function fazerCampoDoEndereco() {
-    const campo = $('rota-endereco');
-    const posicao = (no, deslocamento) => {
-        const antes = document.createRange();
-        antes.selectNodeContents(campo);
-        antes.setEnd(no, deslocamento);
-        return antes.toString().length;
-    };
-    Object.defineProperties(campo, {
-        value: {
-            get: () => campo.textContent.replace(/[\r\n]+/g, ''), // colar um texto de várias linhas não quebra o endereço
-            set: (texto) => { campo.textContent = texto; },
-        },
-        selectionStart: {
-            get: () => {
-                const selecao = getSelection();
-                return selecao.rangeCount && campo.contains(selecao.anchorNode) ? posicao(selecao.getRangeAt(0).startContainer, selecao.getRangeAt(0).startOffset) : campo.value.length;
-            },
-        },
-    });
-    campo.setSelectionRange = (inicio, fim = inicio) => getSelection().setBaseAndExtent(...pontoNoEndereco(inicio), ...pontoNoEndereco(fim));
-    campo.select = () => campo.setSelectionRange(0, campo.value.length);
-}
-
-/** O lugar, na tela, da letra de número "lugar". Na borda de uma variável, o cursor fica do lado de fora. */
-function pontoNoEndereco(lugar) {
-    const campo = $('rota-endereco');
-    for (const no of campo.childNodes) {
-        const tamanho = no.textContent.length;
-        const texto = no.nodeType === Node.TEXT_NODE;
-        if (lugar < tamanho || (texto && lugar === tamanho)) {
-            return [texto ? no : no.firstChild, lugar];
-        }
-        lugar -= tamanho;
-    }
-    return [campo, campo.childNodes.length];
-}
-
-let compondo = false; // um acento ainda não fechou: mexer no texto agora o estragaria
-
-/** Refaz o endereço na tela, com cada {{variável}} em um bloco, e devolve o cursor ao lugar. */
+/** O campo não aceita cores: o texto dele fica invisível, e esta camada, atrás, escreve o mesmo com as variáveis em destaque. */
 function pintarRota() {
     const achada = achar(escolhida);
-    if (achada === null || compondo) {
+    if (achada === null) {
         return;
     }
     const nomes = [achada.workspace.nome, ...achada.caminho.map((p) => p.nome)];
     $('rota-caminho').replaceChildren(...nomes.flatMap((nome, i) => [...(i ? [icone('lado')] : []), criar('span', { textContent: nome })]));
-    const campo = $('rota-endereco');
     const variaveis = variaveisDaRota();
     // o split com parênteses guarda as variáveis nas posições ímpares
-    const novos = campo.value.split(/(\{\{[^{}]*\}\})/).map((pedaco, i) => {
+    $('rota-cores').replaceChildren(...$('rota-endereco').value.split(/(\{\{[^{}]*\}\})/).map((pedaco, i) => {
         if (i % 2 === 0) {
             return document.createTextNode(pedaco);
         }
         const nome = pedaco.slice(2, -2).trim();
         const variavel = variaveis.find((v) => v.nome === nome);
         const marca = criar('mark', { className: variavel ? '' : 'falta', textContent: pedaco });
-        marca.title = marca.dataset.dica = variavel ? `${variavel.valor}\n${variavel.origem}` : `A variável ${nome} não existe no ambiente nem na pasta.`;
+        marca.dataset.dica = variavel ? `${variavel.valor}\n${variavel.origem}` : `A variável ${nome} não existe no ambiente nem na pasta.`;
         return marca;
-    }).filter((no) => no.textContent !== '');
-    const atuais = [...campo.childNodes].filter((no) => no.nodeName === 'BR' || no.textContent !== '');
-    if (atuais.length === novos.length && atuais.every((no, i) => no.isEqualNode(novos[i]))) {
-        return; // já está certo, e o cursor não se mexe
-    }
-    const editando = document.activeElement === campo;
-    const cursor = editando ? campo.selectionStart : null;
-    campo.replaceChildren(...novos);
-    if (editando) {
-        campo.setSelectionRange(cursor);
-        mostrarCursor();
-    }
+    }));
+    rolarCores();
 }
 
-/** Endereço comprido rola para o lado até o cursor aparecer. */
-function mostrarCursor() {
-    const campo = $('rota-endereco');
-    const { left, right, height } = getSelection().getRangeAt(0).getBoundingClientRect();
-    const caixa = campo.getBoundingClientRect();
-    if (height > 0) {
-        campo.scrollLeft += Math.max(0, right - caixa.right + 12) - Math.max(0, caixa.left + 12 - left);
-    }
-}
+/** Endereço comprido rola para o lado, e as cores vão junto. */
+const rolarCores = () => { $('rota-cores').scrollLeft = $('rota-endereco').scrollLeft; };
 
-// Refazer o texto apaga o desfazer do navegador: o endereço guarda o seu.
-let passos = { antes: [], depois: [], agora: '', quando: 0 };
-
-const esquecerPassos = (texto) => { passos = { antes: [], depois: [], agora: texto, quando: 0 }; };
-
-function guardarPasso() {
-    const texto = $('rota-endereco').value;
-    if (texto === passos.agora) {
-        return;
-    }
-    // letras digitadas em seguida são desfeitas juntas
-    if (Date.now() - passos.quando > 500 || Math.abs(texto.length - passos.agora.length) > 1) {
-        passos.antes.push(passos.agora);
-    }
-    Object.assign(passos, { depois: [], agora: texto, quando: Date.now() });
-}
-
-/** @param {boolean} refazer */
-function voltarPasso(refazer) {
-    const [de, para] = refazer ? [passos.depois, passos.antes] : [passos.antes, passos.depois];
-    if (de.length === 0) {
-        return;
-    }
-    para.push(passos.agora);
-    Object.assign(passos, { agora: de.pop(), quando: 0 });
-    const campo = $('rota-endereco');
-    campo.value = passos.agora;
-    campo.focus();
-    campo.setSelectionRange(passos.agora.length);
-    campo.dispatchEvent(new Event('input'));
+/** A camada fica atrás do campo: quem sabe onde o mouse está é o campo. */
+function dicaDaVariavel(e) {
+    const marca = [...$('rota-cores').querySelectorAll('mark')].find((m) => {
+        const { left, right } = m.getBoundingClientRect();
+        return e.clientX >= left && e.clientX <= right;
+    });
+    $('rota-endereco').title = marca?.dataset.dica ?? '';
 }
 
 // ---------- A resposta ----------
@@ -971,24 +883,14 @@ function ligarRotas() {
     };
     $('rota-enviar').onclick = () => (respostas.get(rotaEscolhida().id)?.enviando ? tentar(() => ponte.cancelarRota(achar(escolhida).workspace.id)) : tentar(enviarRota));
     // Só nesta página: no editor, o Ctrl+Enter abre uma linha.
-    fazerCampoDoEndereco();
     const endereco = $('rota-endereco');
-    endereco.addEventListener('input', () => { guardarPasso(); pintarRota(); sugerirVariaveis(); });
-    endereco.addEventListener('compositionstart', () => { compondo = true; });
-    endereco.addEventListener('compositionend', () => { compondo = false; pintarRota(); sugerirVariaveis(); });
-    endereco.addEventListener('keydown', (e) => {
-        const tecla = e.ctrlKey && !e.altKey && e.key.toLowerCase();
-        if (tecla === 'z' || tecla === 'y') {
-            e.preventDefault();
-            e.stopPropagation();
-            voltarPasso(tecla === 'y' || e.shiftKey);
-        } else if (e.key === 'Enter') {
-            e.preventDefault(); // o endereço é uma linha só
-        }
-    });
+    endereco.addEventListener('input', sugerirVariaveis);
     endereco.addEventListener('click', sugerirVariaveis);
     endereco.addEventListener('keyup', (e) => ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key) && sugerirVariaveis());
     endereco.addEventListener('blur', fecharSugestoes);
+    endereco.addEventListener('input', pintarRota);
+    ['scroll', 'keyup', 'click', 'select', 'blur'].forEach((evento) => endereco.addEventListener(evento, () => requestAnimationFrame(rolarCores)));
+    endereco.addEventListener('mousemove', dicaDaVariavel);
     $('rota-pagina').addEventListener('keydown', (e) => {
         if (teclaNasSugestoes(e)) {
             return;
