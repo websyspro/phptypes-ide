@@ -132,6 +132,7 @@
     </div>
     <p id="containers-recado" role="status"></p>
     <button id="containers-instalar" class="botao principal" hidden>Instalar Docker</button>
+    <ul id="instalacao" aria-live="polite" hidden></ul>
     <div id="docker-listas" class="carregando">
       <div class="grupo-docker aberto" data-grupo="containers">
         <h2><button aria-expanded="true" aria-controls="dobra-containers"><span data-icone="lado"></span>Container</button></h2>
@@ -350,6 +351,26 @@
             <div id="imagens-resultados" class="lista-de-imagens" aria-live="polite"></div>
           </div>
           <footer id="imagens-rodape" hidden><p id="imagens-aviso" role="status"></p><progress id="imagens-barra" max="100" value="0" aria-label="Andamento do download"></progress><button type="button" id="imagens-cancelar" class="botao">Cancelar</button></footer>
+        </form>
+      </section>
+      <section id="criar-pagina" aria-labelledby="criar-titulo" hidden>
+        <form novalidate>
+          <h1 id="criar-titulo"></h1>
+          <fieldset id="criar-campos">
+            <label for="criar-nome">Nome</label>
+            <input id="criar-nome" spellcheck="false" autocomplete="off">
+            <label for="criar-porta">Porta</label>
+            <div><div class="junto"><input id="criar-porta" inputmode="numeric" spellcheck="false" autocomplete="off" aria-label="Porta neste computador"><span>→</span><input id="criar-interna" inputmode="numeric" spellcheck="false" autocomplete="off" aria-label="Porta no container"></div><small>Neste computador → no container. Vazio não abre porta.</small></div>
+            <label for="criar-senha" class="com-senha">Senha</label>
+            <div class="com-senha junto"><input id="criar-senha" spellcheck="false" autocomplete="off"><button type="button" id="criar-copiar" class="botao">Copiar</button></div>
+            <label for="criar-banco" class="com-banco">Banco</label>
+            <input id="criar-banco" class="com-banco" spellcheck="false" autocomplete="off">
+            <label for="criar-variaveis">Variáveis</label>
+            <div><textarea id="criar-variaveis" rows="3" spellcheck="false" placeholder="NOME=valor, uma por linha (opcional)"></textarea></div>
+            <label for="criar-pasta">Dados</label>
+            <div><input id="criar-pasta" spellcheck="false" autocomplete="off" placeholder="pasta dentro do container (opcional)"><small id="criar-volume"></small></div>
+          </fieldset>
+          <footer><p id="criar-aviso" role="status"></p><button type="button" id="criar-cancelar" class="botao">Cancelar</button><button id="criar-ok" class="botao principal">Criar e iniciar</button></footer>
         </form>
       </section>
       <section id="composer" aria-label="Pacotes do Composer" hidden>
@@ -589,6 +610,7 @@
 <script src="containers.js"></script>
 <script src="exec.js"></script>
 <script src="imagens.js"></script>
+<script src="criar.js"></script>
 <script src="confirmar.js"></script>
 <script src="rotas.js"></script>
 <script src="bancos.js"></script>

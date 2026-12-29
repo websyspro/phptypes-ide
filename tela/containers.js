@@ -1,5 +1,5 @@
 'use strict';
-/* global confirmar, ponte, $, criar, tentar, icone, ferramenta, projeto, voltarAoArquivo, deixarSo, desenharAbas, abrirMenuEm, fecharMenu, recado, abrirExec, fecharExec, imagensNaFrente, desenharImagens, baixarImagem, baixandoImagem, parteDaImagem */
+/* global confirmar, ponte, $, criar, tentar, icone, ferramenta, projeto, voltarAoArquivo, deixarSo, desenharAbas, abrirMenuEm, fecharMenu, recado, abrirExec, fecharExec, imagensNaFrente, desenharImagens, baixarImagem, baixandoImagem, parteDaImagem, abrirCriar */
 
 const ESPERA_DOS_CONTAINERS = 4000; // a lista
 const ESPERA_DO_CONTAINER = 2000; // o log e os números da aba
@@ -76,24 +76,46 @@ function voltarAoSelecionado() {
 
 // ---------- Instalação ----------
 
-let instalacao = null; // o que está sendo feito, enquanto instala
+let instalacao = null; // { etapa, texto } enquanto instala
 const AO_INSTALAR = {
-    pronto: 'Docker instalado e ligado.',
+    pronto: 'Docker instalado',
     reiniciar: 'Reinicie o Windows, abra a IDE e clique em Instalar Docker de novo para terminar.',
     sair: 'Docker instalado. Saia da sua sessão do Linux e entre de novo para usar.',
 };
+const ETAPAS = navigator.platform.startsWith('Win')
+    ? [['cliente', 'Cliente do Docker'], ['ubuntu', 'Ubuntu no WSL'], ['motor', 'Motor do Docker']]
+    : [['motor', 'Motor do Docker']];
 
-async function instalarDocker() {
-    const windows = navigator.platform.startsWith('Win');
-    const texto = windows ? 'A IDE baixa o cliente oficial do Docker e instala o motor em um Ubuntu dentro do WSL 2. Usa a internet, leva alguns minutos e o Windows pode pedir permissão e reiniciar. Os containers param quando a IDE é fechada.'
-        : 'A IDE roda o instalador oficial da Docker (get.docker.com) com a sua senha e põe o seu usuário no grupo docker, que dá poder de administrador sobre a máquina.';
-    if (instalacao !== null || !await confirmar({ titulo: 'Instalar o Docker?', texto, botao: 'Instalar', desenho: 'baixar', perigo: false })) {
+function desenharInstalacao() {
+    $('instalacao').hidden = instalacao === null;
+    if (instalacao === null) {
         return;
     }
-    instalacao = 'Começando a instalação…';
+    const atual = instalacao.etapa === 'fim' ? ETAPAS.length : Math.max(0, ETAPAS.findIndex(([id]) => id === instalacao.etapa));
+    const linhas = ETAPAS.map(([id, nome], i) => {
+        const situacao = i < atual ? 'feita' : i === atual ? 'fazendo' : 'esperando';
+        const marca = situacao === 'fazendo' ? criar('i', { className: 'spinner' }) : icone(situacao === 'feita' ? 'feito' : 'circulo');
+        const linha = criar('li', { className: situacao }, marca, criar('span', { textContent: situacao === 'fazendo' ? instalacao.texto : nome }));
+        linha.dataset.etapa = id;
+        return linha;
+    });
+    $('instalacao').replaceChildren(...linhas);
+}
+
+async function instalarDocker() {
+    if (instalacao !== null) {
+        return;
+    }
+    instalacao = { etapa: ETAPAS[0][0], texto: 'Começando…' };
     desenharContainers();
     try {
-        recado(AO_INSTALAR[await ponte.instalarDocker()]);
+        const fim = await ponte.instalarDocker();
+        if (fim === 'pronto') { // as três marcadas por um instante, antes de a lista tomar o lugar
+            instalacao = { etapa: 'fim' };
+            desenharContainers();
+            await new Promise((resolve) => setTimeout(resolve, 1200));
+        }
+        recado(AO_INSTALAR[fim]);
     } finally {
         instalacao = null;
         await consultarContainers();
@@ -107,14 +129,14 @@ function desenharContainers() {
     const { erro, instalado, ligado, containers: lista, imagens, volumes, builds, cache } = containers;
     $('docker-listas').classList.remove('carregando'); // o spinner é só até a primeira resposta
     $('containers-recado').textContent = erro ?? (instalado === false ? 'O Docker não está instalado nesta máquina.' : '');
-    $('containers-instalar').hidden = instalado !== false && instalacao === null;
-    $('containers-instalar').disabled = instalacao !== null;
-    $('containers-instalar').textContent = instalacao === null ? 'Instalar Docker' : 'Instalando…';
-    if (instalacao !== null) {
-        $('containers-recado').textContent = instalacao;
+    $('containers-instalar').hidden = instalado !== false;
+    if (instalacao !== null) { // as etapas tomam o lugar do aviso e do botão
+        $('containers-recado').textContent = '';
+        $('containers-instalar').hidden = true;
     }
+    desenharInstalacao();
     $('containers-vazio').hidden = !ligado || lista.length > 0;
-    $('docker-ligado').hidden = !instalado;
+    $('docker-ligado').hidden = !instalado || instalacao !== null;
     $('docker-ligado').querySelector('span').textContent = ligado ? 'Docker ligado' : 'Docker desligado';
     $('docker-ligado').classList.toggle('ligado', Boolean(ligado));
     $('docker-abrir').hidden = Boolean(ligado);
@@ -297,7 +319,10 @@ const linhaDaImagem = ({ ref, nome, tag, tamanho, emUso }) => {
     const atualizar = criar('button', { className: `icone atualizar${baixando ? ' girando' : ''}`, title: semNome ? 'Sem nome, não há de onde atualizar' : `Atualizar ${completa}`,
         disabled: semNome || baixandoImagem !== null, onclick: () => tentar(() => baixarImagem(completa, true)) }, icone('recarregar'));
     atualizar.setAttribute('aria-label', `Atualizar ${completa}`);
-    linha.lastChild.before(atualizar, criar('span', { className: 'separador' }));
+    const novo = criar('button', { className: 'icone novo-container', title: semNome ? 'Sem nome, não há como criar daqui' : `Criar container de ${completa}`,
+        disabled: semNome || baixando, onclick: () => tentar(() => abrirCriar(completa)) }, icone('mais'));
+    novo.setAttribute('aria-label', `Criar container de ${completa}`);
+    linha.lastChild.before(novo, criar('span', { className: 'separador' }), atualizar, criar('span', { className: 'separador' }));
     return linha;
 };
 
@@ -613,9 +638,9 @@ function ligarContainers() {
     // um clique em um canto vazio da ferramenta não perde a seleção
     $('docker').addEventListener('click', (e) => e.target.closest('button, input, .container') || voltarAoSelecionado());
     $('containers-instalar').onclick = () => tentar(instalarDocker);
-    ponte.ao('instalacao', (texto) => {
+    ponte.ao('instalacao', (passo) => {
         if (instalacao !== null) {
-            instalacao = texto;
+            instalacao = passo;
             desenharContainers();
         }
     });

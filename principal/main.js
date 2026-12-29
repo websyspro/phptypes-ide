@@ -91,7 +91,7 @@ const docker = new Docker((pasta, texto) => avisar('saida', { pasta, texto }));
 const containers = new Containers(docker);
 const exec = new Exec(docker, (dados) => avisar('exec', dados));
 const motor = new Motor();
-const instalador = new Instalador(PASTA_DOCKER, (texto) => avisar('instalacao', texto));
+const instalador = new Instalador(PASTA_DOCKER, (passo) => avisar('instalacao', passo));
 let instalando = null;
 /** O cliente que a IDE baixou, ainda sem o motor, conta como não instalado: o botão continua lá. */
 const soOCliente = () => process.platform === 'win32' && !preferencias.motorNoWsl && !acharDockerDesktop() && acharDocker() === path.join(PASTA_DOCKER, 'docker.exe');
@@ -837,7 +837,7 @@ const acoes = {
     instalarDocker: () => {
         instalando ??= instalador.instalar(acharDocker() !== null && !soOCliente()).then(async (fim) => {
             if (fim === 'pronto' && process.platform === 'win32') {
-                avisar('instalacao', 'Ligando o Docker…');
+                avisar('instalacao', { etapa: 'motor', texto: 'Ligando o Docker…' });
                 preferencias.motorNoWsl = true;
                 await motor.ligar();
             }
@@ -883,6 +883,19 @@ const acoes = {
         const outras = preferencias.imagensFavoritas.filter((r) => r !== conferirReferencia(ref));
         preferencias.imagensFavoritas = favorita ? [...outras, ref] : outras;
         return preferencias.imagensFavoritas;
+    },
+    criarContainer: (pedido) => containers.criar(pedido),
+    /** A primeira porta, a partir desta, que nenhum programa e nenhum container usa. */
+    portaLivre: async (preferida, usadas) => {
+        const livre = (porta) => new Promise((resolve) => {
+            const teste = require('net').createServer().once('error', () => resolve(false));
+            teste.listen(porta, '127.0.0.1', () => teste.close(() => resolve(true)));
+        });
+        let porta = Number(preferida);
+        while (porta < 65535 && (usadas.includes(String(porta)) || !await livre(porta))) {
+            porta++;
+        }
+        return String(porta);
     },
     logsDoContainer: (id) => containers.logs(id),
     statsDoContainer: (id) => containers.stats(id),

@@ -70,7 +70,7 @@ async function canal() {
     let m = maquina();
     assert.strictEqual(await m.instalador.instalar(false), 'pronto');
     assert.strictEqual(fs.readFileSync(path.join(pasta, 'docker.exe'), 'utf8'), 'cliente');
-    assert(m.avisos.includes('Baixando o Docker 29.10.2… 100%'), m.avisos.join('\n'));
+    assert(m.avisos.some((a) => a.etapa === 'cliente' && a.texto === 'Baixando o Docker 29.10.2… 100%'), JSON.stringify(m.avisos));
     assert(m.feitos.some((f) => f.includes('get.docker.com')));
     assert(!m.feitos.some((f) => f.includes('RunAs')), 'com o WSL, não pede administrador');
     console.log('ok baixa o cliente mais novo e instala o Ubuntu e o motor');

@@ -11,6 +11,15 @@ const { app, clipboard, dialog, shell } = require('electron');
 const { Docker } = require('../principal/docker');
 
 const DE_VERDADE = Boolean(process.env.DOCKER_DE_VERDADE);
+// a instalação e o motor de mentira: nada é baixado nem instalado nesta máquina
+require('../principal/motor').Motor.prototype.ligar = async () => {};
+require('../principal/instalar').Instalador.prototype.instalar = async function instalar() {
+    for (const etapa of ['cliente', 'ubuntu', 'motor']) {
+        this.avisar({ etapa, texto: `Fazendo ${etapa}…` });
+        await new Promise((resolve) => setTimeout(resolve, 900));
+    }
+    return 'pronto';
+};
 const base = pastaDeTeste('phptypes-docker-');
 const [loja, alheio] = ['Minha Loja', 'alheio'].map((n) => path.join(base, n));
 [loja, alheio].forEach((p) => fs.mkdirSync(p));
@@ -42,6 +51,7 @@ const falso = { ligado: true, falhar: '', demorar: 0, containers: new Map(), ped
 const imagens = [['b'.repeat(64), 'mysql', '8.4', '780MB'], ['c'.repeat(64), 'redis', '7', '117MB']];
 /** Os containers da máquina, de qualquer projeto. */
 const daMaquina = new Map([['a'.repeat(64), ['outro-1a2b3c-mysql-1', 'mysql:8.4', 'running', 'outro-1a2b3c', '127.0.0.1:3307->3306/tcp']]]);
+const criados = [];
 const volumes = [['loja_mysql', 'local', 'loja'], ['d'.repeat(64), 'local', '']];
 const builds = [{ ref: 'a/b/build1', name: 'site', status: 'Completed', created_at: '2026-01-02T10:00:00Z', completed_at: '2026-01-02T10:00:03Z' }];
 let noCache = true;
@@ -142,6 +152,12 @@ function responderPelaMaquina([acao, ...resto]) {
     if (acao === 'stats') {
         return JSON.stringify({ CPUPerc: '1.50%', MemUsage: '300MiB / 8GiB', MemPerc: '3.66%', NetIO: '1kB / 2kB', BlockIO: '0B / 0B', PIDs: '38' });
     }
+    if (acao === 'create') {
+        criados.push(resto.join(' '));
+        const novo = 'c'.repeat(64);
+        daMaquina.set(novo, [resto[resto.indexOf('--name') + 1], resto.at(-1), 'exited', '', `${resto[resto.indexOf('--publish') + 1]}->3306/tcp`]);
+        return `${novo}\n`;
+    }
     acao === 'rm' ? daMaquina.delete(id) : (daMaquina.get(id)[2] = NOVOS_ESTADOS[acao]);
     return id;
 }
@@ -236,15 +252,33 @@ async function testar(tela) {
     await js("const antes2 = containers; containers = { ...antes2, instalado: false, ligado: false, erro: undefined }; desenharContainers(); containers = antes2;");
     await ate('sem o Docker, o botão também fica na lateral', "!$('containers-instalar').hidden");
     await foto('60-lateral-sem-docker');
-    resposta = 1;
+    const perguntadas = perguntas.length;
     await js("$('containers-instalar').click()");
-    await ate('instalar pergunta antes, e cancelar não instala', () => perguntas.at(-1) === 'Instalar o Docker?');
+    await ate('o clique já começa, na primeira etapa', "$('instalacao').querySelector('[data-etapa=cliente].fazendo .spinner') !== null && $('containers-instalar').hidden");
+    await ate('a primeira etapa fica marcada e a segunda gira', "$('instalacao').querySelector('[data-etapa=cliente].feita') !== null && $('instalacao').querySelector('[data-etapa=ubuntu].fazendo') !== null");
+    await foto('59-instalando');
+    await ate('avisa que instalou e tira as etapas', "$('instalacao').hidden && $('recados').innerText.includes('Docker instalado')");
+    assert.strictEqual(perguntas.length, perguntadas, 'não pergunta antes');
     await js('desenharContainers()');
     // sem o Docker, o "+" só avisa
     await js("fecharImagens(); containers = { ...containers, instalado: false }; $('docker-adicionar').click()");
     await ate('sem o Docker, o + só avisa', "$('imagens-pagina').hidden && $('recados').innerText.includes('instale o Docker pelo botão')");
     await js('consultarContainers().then(() => abrirImagens())');
     await ate('com o Docker, a aba volta', "!$('imagens-pagina').hidden && !$('imagens-pronto').hidden");
+    await js("abrirGrupo('imagens')");
+    await ate('a imagem da lateral oferece criar container', "!!document.querySelector('[data-imagem=\\'mysql:8.4\\'] .novo-container') && !$('favoritas-lista').querySelector('.novo-container')");
+    await pausa(600);
+    await foto('58-lateral-criar');
+    await js("document.querySelector('[data-imagem=\\'mysql:8.4\\'] .novo-container').click()");
+    await ate('a aba vem preenchida', "!$('criar-pagina').hidden && $('criar-nome').value === 'mysql-84' && $('criar-porta').value >= '3306' && $('criar-senha').value.length === 16 && $('criar-pasta').value === '/var/lib/mysql'");
+    await foto('57-criar-container');
+    await js("$('criar-nome').value = 'x y'; $('criar-ok').click()");
+    await ate('nome inválido é explicado', "$('criar-aviso').textContent.startsWith('No nome')");
+    await js("$('criar-nome').value = 'mysql-84'; $('criar-ok').click()");
+    await ate('cria, liga e mostra na lista', "$('criar-pagina').hidden && $('recados').innerText.includes('Container mysql-84 criado') && $('containers-lista').innerText.includes('mysql-84')");
+    assert(/--name mysql-84 --restart unless-stopped --publish 127\.0\.0\.1:\d+:3306 --env MYSQL_DATABASE=app --env MYSQL_ROOT_PASSWORD=\w{16} --volume mysql-84-dados:\/var\/lib\/mysql mysql:8\.4$/.test(criados[0]), criados[0]);
+    daMaquina.clear(); // o resto do teste espera a imagem sem container
+    await js('consultarContainers()');
     await js("desenharImagens()");
     const excluirDoCartao = `$('favoritas-lista').querySelector('[data-ref="mysql:8.4"] .excluir')`;
     await ate('baixada e sem container: oferece Excluir', `${excluirDoCartao}?.disabled === false && ${excluirDoCartao}.textContent === 'Excluir'`);

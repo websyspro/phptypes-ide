@@ -3,6 +3,7 @@
 const { Readable } = require('stream');
 const { DESLIGADO } = require('./docker');
 const { pacoteTar } = require('./pacote-tar');
+const { conferirReferencia } = require('./imagens');
 
 /** Todos os containers, imagens, volumes e builds desta máquina. Não depende do projeto aberto. */
 const CAMPOS = ['{{.ID}}', '{{.Names}}', '{{.Image}}', '{{.State}}', '{{.Label "com.docker.compose.project"}}', '{{.Ports}}'].join('\t');
@@ -128,6 +129,26 @@ class Containers {
         this.envio?.abort();
     }
 
+    /**
+     * Cria e liga um container. A porta só atende este computador, e ele volta a rodar sozinho quando o Docker liga.
+     * @param {{ imagem: string, nome: string, porta: string, portaInterna: string, variaveis: string[], pasta: string }} pedido
+     */
+    async criar(pedido) {
+        const { imagem, nome, porta, portaInterna, variaveis, pasta } = conferirPedido(pedido);
+        const id = (await this.conferir(['create', '--name', nome, '--restart', 'unless-stopped',
+            ...(porta ? ['--publish', `127.0.0.1:${porta}:${portaInterna}`] : []),
+            ...variaveis.flatMap((v) => ['--env', v]),
+            ...(pasta ? ['--volume', `${nome}-dados:${pasta}`] : []),
+            imagem], PARA_MUDAR)).trim().split('\n').pop().trim();
+        try {
+            await this.conferir(['start', id], PARA_MUDAR);
+        } catch (e) { // a porta ocupada só aparece ao ligar: não deixa um container pela metade
+            await this.executar(['rm', id], PARA_MUDAR);
+            throw e;
+        }
+        return id;
+    }
+
     /** Sem --force e sem --volumes: só sai um container parado, e os dados ficam. */
     async excluir(id) {
         await this.conferir(['rm', conferirId(id)], PARA_MUDAR);
@@ -233,6 +254,22 @@ function lerLinha(linha) {
 }
 
 const explicar = (texto) => (DESLIGADO.test(texto) ? 'O Docker está desligado. Abra o Docker e tente de novo.'
-    : texto.trim().split('\n').pop() || 'O Docker não conseguiu terminar.');
+    : /port is already allocated|address already in use|ports are not available/i.test(texto) ? 'Outro programa já usa essa porta. Escolha outra.'
+        : /is already in use by container/i.test(texto) ? 'Já existe um container com esse nome.'
+            : texto.trim().split('\n').pop() || 'O Docker não conseguiu terminar.');
+
+/** Tudo vai como argumento separado; isto só recusa o que o Docker leria de outro jeito. */
+function conferirPedido({ imagem, nome, porta = '', portaInterna = '', variaveis = [], pasta = '' }) {
+    const ePorta = (p) => /^\d{1,5}$/.test(p) && Number(p) >= 1 && Number(p) <= 65535;
+    const recusar = (motivo) => {
+        throw new Error(motivo);
+    };
+    conferirReferencia(imagem);
+    /^[a-zA-Z0-9][a-zA-Z0-9_.-]{1,60}$/.test(nome) || recusar('No nome, use letras, números, ponto, traço ou _ (pelo menos 2).');
+    porta === '' || (ePorta(porta) && ePorta(portaInterna)) || recusar('A porta é um número de 1 a 65535, aqui e no container.');
+    variaveis.every((v) => /^[A-Za-z_]\w*=[^\0\r\n]*$/.test(v)) || recusar('Cada variável é uma linha NOME=valor.');
+    pasta === '' || /^\/[^\0:\r\n]+$/.test(pasta) || recusar('A pasta dos dados começa com /, como /var/lib/mysql.');
+    return { imagem, nome, porta, portaInterna, variaveis, pasta };
+}
 
 module.exports = { Containers, conferirId };

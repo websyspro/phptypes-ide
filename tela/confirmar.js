@@ -1,5 +1,5 @@
 'use strict';
-/* global $, icone */
+/* global $ */
 /* exported confirmar */
 
 /**
@@ -7,7 +7,7 @@
  * @param {{ titulo: string, texto: string, botao: string }} pergunta
  * @returns {Promise<boolean>} false em Cancelar, em Esc e no clique fora
  */
-function confirmar({ titulo, texto, botao, desenho = 'lixeira', perigo = true }) {
+function confirmar({ titulo, texto, botao }) {
     const dialogo = $('confirmacao');
     if (dialogo.open) { // uma pergunta por vez
         return Promise.resolve(false);
@@ -15,9 +15,6 @@ function confirmar({ titulo, texto, botao, desenho = 'lixeira', perigo = true })
     $('confirmacao-titulo').textContent = titulo;
     $('confirmacao-texto').textContent = texto;
     $('confirmacao-ok').textContent = botao;
-    $('confirmacao-ok').className = `botao ${perigo ? 'perigo' : 'principal'}`;
-    dialogo.classList.toggle('tranquilo', !perigo);
-    dialogo.querySelector('form > .desenho').replaceWith(icone(desenho));
     dialogo.returnValue = '';
     // o clique fora do quadro cai no próprio <dialog>, porque o formulário ocupa o quadro todo
     dialogo.onclick = (e) => e.target === dialogo && dialogo.close();

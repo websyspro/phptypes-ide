@@ -9,7 +9,7 @@ const ACOES = [
     'basesDaConexao', 'tabelasDaBase', 'colunasDaTabela', 'indicesDaTabela', 'estrangeirasDaTabela', 'gatilhosDaTabela', 'scriptDaTabela', 'rotinasDaBase', 'parametrosDaRotina', 'scriptDaRotina', 'linhasDaTabela', 'lerSql', 'guardarSql', 'rodarSql', 'cancelarSql',
     'lerRotas', 'guardarRotas', 'enviarRota', 'cancelarRota', 'esquecerCookiesDasRotas',
     'estadoDoDocker', 'adicionarAoDocker', 'iniciarNoDocker', 'pararNoDocker', 'tirarDoDocker', 'copiarSenhaDoDocker', 'abrirPaginaDoDocker', 'abrirDockerDesktop',
-    'listarContainers', 'mudarContainer', 'excluirContainer', 'excluirDoDocker', 'escolherParaContainer', 'conteudoDoContainer', 'cancelarEnvio', 'enviarAoContainer', 'paginaDoDocker', 'instalarDocker', 'pesquisarImagens', 'baixarImagem', 'cancelarImagem', 'imagensFavoritas', 'favoritarImagem', 'abrirExec', 'escreverNoExec', 'redimensionarExec', 'fecharExec', 'logsDoContainer', 'statsDoContainer',
+    'listarContainers', 'mudarContainer', 'excluirContainer', 'excluirDoDocker', 'escolherParaContainer', 'conteudoDoContainer', 'cancelarEnvio', 'enviarAoContainer', 'paginaDoDocker', 'instalarDocker', 'criarContainer', 'portaLivre', 'pesquisarImagens', 'baixarImagem', 'cancelarImagem', 'imagensFavoritas', 'favoritarImagem', 'abrirExec', 'escreverNoExec', 'redimensionarExec', 'fecharExec', 'logsDoContainer', 'statsDoContainer',
     'estadoDoGit', 'compararNoGit', 'fazerCommit', 'enviarAoGit', 'desfazerNoGit', 'contaDoGit', 'contasDoGit', 'usarContaDoGit', 'entrarNoGitHub',
     'procurarPacotes', 'instalarPacotes', 'adicionarPacote', 'atualizarPacote', 'removerPacote', 'cancelarPacotes', 'comandoDoComposer', 'baixarComposer', 'perguntarSalvar', 'fechar',
 ];

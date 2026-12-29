@@ -1,5 +1,5 @@
 'use strict';
-/* global abrirBancos, abasDosBancos, ligarBancos, salvarSql, abrirRotas, abaDasRotas, mostrarRotas, fecharRotas, ligarRotas, salvarRotas, abrirDocker, abrirFerramentasDoProjeto, containerAberto, abasDosContainers, ligarContainers, usarAtalhoDoContainer, abasDosExecs, ligarExec, abasDasImagens, ligarImagens, abaDoDocker, mostrarDocker, fecharDocker, ligarDocker, abrirGit, atualizarGit, ligarGit, mudanca, mostrarMudanca, fecharMudanca, nomeDaMudanca, noEditor, itensDoArquivo, itensDoCaminho, menuDaAba, menuDoEditor, icone, selo, ponte, monaco, require, abrirComposer, ligarComposer, abrirNovo, ligarNovo,
+/* global abrirBancos, abasDosBancos, ligarBancos, salvarSql, abrirRotas, abaDasRotas, mostrarRotas, fecharRotas, ligarRotas, salvarRotas, abrirDocker, abrirFerramentasDoProjeto, containerAberto, abasDosContainers, ligarContainers, usarAtalhoDoContainer, abasDosExecs, ligarExec, abasDasImagens, ligarImagens, abasDoCriar, ligarCriar, abaDoDocker, mostrarDocker, fecharDocker, ligarDocker, abrirGit, atualizarGit, ligarGit, mudanca, mostrarMudanca, fecharMudanca, nomeDaMudanca, noEditor, itensDoArquivo, itensDoCaminho, menuDaAba, menuDoEditor, icone, selo, ponte, monaco, require, abrirComposer, ligarComposer, abrirNovo, ligarNovo,
    abrirPesquisa, ligarPesquisa, ligarMenus, salvarTudo, menuAberto, ligarPublicar, abrirMenuEm, ficha, criando, nomeDaFicha, fichaNaFrente, mostrarFicha, podeFecharFicha, fecharFicha, pacote, pacoteNaFrente, nomeDoPacote, mostrarPacote, podeFecharPacote, fecharPacote, site, siteMudou, siteNaFrente, nomeDoSite, mostrarSite, podeFecharSite, fecharSite, ligarSite, ligarNavegador, medirNavegador, ligarWeb, acompanharWeb, mudouWeb,
    mudancasDaFicha, atualizarFicha, abaDosPacotes, nomeDosPacotes, trabalhar, fecharComposer, projetos, projeto, usarProjeto, donoDe, variosProjetos, mostrarServidores, mostrarSaida, guardarErros,
    DO_PROJETO, nomeDaLinguagem, ehTs, ehArquivoTs, ligarTypescript, trocarNomeDoTs, receberErrosDoProjeto, reabrirNoTphp, tirarProjeto, noProjeto, mostrarEscolhaDaSaida, abrirPasta, comecar, ligarProjetos, ligarConteudo, abrirConteudo, mostrarFerramenta, desenharFerramentas, refazerBusca, abrirConfiguracoes, ligarDicas, refazerReferencias */
@@ -621,6 +621,7 @@ const abasDaIde = () => [
     ...abasDosContainers(),
     ...abasDosExecs(),
     ...abasDasImagens(),
+    ...abasDoCriar(),
     ...(abaDasRotas ? [{ id: 'rota-pagina', nome: 'Rotas', desenho: 'rotas', mostrar: abrirRotas, fechar: fecharRotas }] : []),
     ...abasDosBancos(),
     ...(abaDosPacotes ? [{ id: 'composer', nome: nomeDosPacotes(), desenho: 'pacote', mostrar: () => abrirComposer(true), fechar: fecharComposer }] : []),
@@ -630,7 +631,7 @@ const abasDaIde = () => [
     ...(pacote ? [{ id: 'publicar', nome: nomeDoPacote(), desenho: 'publicar', mostrar: () => mostrarPacote(true), fechar: fecharPacote }] : []),
 ];
 
-const PAGINAS = ['mudanca', 'docker-pagina', 'container-pagina', 'envio-pagina', 'files-pagina', 'exec-pagina', 'imagens-pagina', 'rota-pagina', 'conexao-pagina', 'tabela-pagina', 'sql-pagina', 'composer', 'ficha', 'site', 'publicar'];
+const PAGINAS = ['mudanca', 'docker-pagina', 'container-pagina', 'envio-pagina', 'files-pagina', 'exec-pagina', 'imagens-pagina', 'criar-pagina', 'rota-pagina', 'conexao-pagina', 'tabela-pagina', 'sql-pagina', 'composer', 'ficha', 'site', 'publicar'];
 
 /** @returns {?string} o id de uma aba da IDE, o caminho de um arquivo ou null */
 const abaNaFrente = () => PAGINAS.find((id) => !$(id).hidden) ?? ativo;
@@ -1284,6 +1285,7 @@ function ligarTela() {
     ligarContainers();
     ligarExec();
     ligarImagens();
+    ligarCriar();
     ligarRotas();
     ligarBancos();
     ligarComposer();

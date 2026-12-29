@@ -18,7 +18,7 @@ const INSTALAR_MOTOR = `set -e; arquivo=$(mktemp); if command -v curl >/dev/null
 class Instalador {
     /**
      * @param {string} pasta onde o cliente do Windows fica
-     * @param {(texto: string) => void} avisar o que está sendo feito
+     * @param {(passo: { etapa: 'cliente'|'ubuntu'|'motor', texto: string }) => void} avisar o que está sendo feito
      */
     constructor(pasta, avisar, { rodar = executar, buscar = (url) => fetch(url), extrair = abrirZip, plataforma = process.platform, usuario = () => os.userInfo().username } = {}) {
         Object.assign(this, { pasta, avisar, rodar, buscar, extrair, plataforma, usuario });
@@ -42,9 +42,9 @@ class Instalador {
         if (!temCliente) {
             await this.baixarCliente();
         }
-        this.avisar('Verificando o WSL…');
+        this.avisar({ etapa: 'ubuntu', texto: 'Verificando o WSL…' });
         if ((await this.rodar('wsl.exe', ['--status'])).codigo !== 0) {
-            this.avisar('Instalando o WSL. O Windows vai pedir a sua permissão…');
+            this.avisar({ etapa: 'ubuntu', texto: 'Instalando o WSL. Aceite o pedido do Windows…' });
             const { codigo } = await this.rodar('powershell.exe', ['-NoProfile', '-Command',
                 "exit (Start-Process wsl.exe -ArgumentList '--install','--no-distribution' -Verb RunAs -Wait -PassThru).ExitCode"]);
             if (codigo !== 0) {
@@ -53,7 +53,7 @@ class Instalador {
             return 'reiniciar'; // o WSL só funciona depois
         }
         if (!await this.temDistro()) {
-            this.avisar('Instalando o Ubuntu no WSL. Pode levar alguns minutos…');
+            this.avisar({ etapa: 'ubuntu', texto: 'Instalando o Ubuntu no WSL…' });
             const feito = await this.rodar('wsl.exe', ['--install', '-d', DISTRO, '--no-launch']);
             if (!await this.temDistro()) { // as versões antigas só registram na primeira abertura
                 await this.rodar('ubuntu.exe', ['install', '--root']);
@@ -67,7 +67,7 @@ class Instalador {
         }
         const noUbuntu = (comando) => this.rodar('wsl.exe', ['-d', DISTRO, '-u', 'root', '--exec', 'sh', '-c', comando]);
         if ((await noUbuntu('command -v dockerd')).codigo !== 0) {
-            this.avisar('Instalando o motor do Docker no Ubuntu. Pode levar alguns minutos…');
+            this.avisar({ etapa: 'motor', texto: 'Instalando o motor. Leva alguns minutos…' });
             const feito = await noUbuntu(INSTALAR_MOTOR);
             if (feito.codigo !== 0) {
                 throw new Error(`O motor do Docker não foi instalado. ${ultimaLinha(feito.texto)}`);
@@ -78,7 +78,7 @@ class Instalador {
 
     /** O cliente oficial, na versão mais nova publicada. */
     async baixarCliente() {
-        this.avisar('Procurando a versão mais nova do Docker…');
+        this.avisar({ etapa: 'cliente', texto: 'Procurando a versão mais nova…' });
         const lista = await (await this.pedir(CLIENTES)).text();
         const versoes = [...lista.matchAll(/docker-(\d+\.\d+\.\d+)\.zip/g)].map(([, v]) => v);
         if (versoes.length === 0) {
@@ -98,7 +98,7 @@ class Instalador {
                     await arquivo.write(pedaco);
                     feito += pedaco.length;
                     const parte = total > 0 ? Math.floor((feito / total) * 100) : 0;
-                    parte !== antes && this.avisar(`Baixando o Docker ${versao}… ${(antes = parte)}%`);
+                    parte !== antes && this.avisar({ etapa: 'cliente', texto: `Baixando o Docker ${versao}… ${(antes = parte)}%` });
                 }
             } finally {
                 await arquivo.close();
@@ -125,7 +125,7 @@ class Instalador {
     }
 
     async noLinux() {
-        this.avisar('Instalando o Docker. O sistema vai pedir a sua senha…');
+        this.avisar({ etapa: 'motor', texto: 'Instalando o Docker. Digite a sua senha…' });
         // o nome vai como argumento, e não dentro do comando
         const { codigo, texto } = await this.rodar('pkexec', ['sh', '-c', `${INSTALAR_MOTOR}; usermod -aG docker "$1"`, 'sh', this.usuario()]);
         if (codigo !== 0) {
