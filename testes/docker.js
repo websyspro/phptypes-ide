@@ -49,7 +49,20 @@ const tamanhos = [];
 const digitado = [];
 const encerrados = []; // o que foi pedido para matar os processos de uma sessão
 let conversas = 0;
+const pedidosDeImagem = [];
+let segurarDownload = 0;
 const servidorDoDocker = require('http').createServer((pedido, resposta) => {
+    if (pedido.url.startsWith('/images/search')) {
+        pedidosDeImagem.push(pedido.url);
+        return setTimeout(() => resposta.end(JSON.stringify([{ name: 'redis', description: 'Banco em memória', star_count: 12000, is_official: true }, { name: 'bitnami/redis', description: '', star_count: 300 }])), 400);
+    }
+    if (pedido.url.startsWith('/images/create')) {
+        pedidosDeImagem.push(pedido.url);
+        const passo = (status, atual) => resposta.write(`${JSON.stringify({ status, id: 'a1', progressDetail: { current: atual, total: 100 } })}\n`);
+        passo('Pulling fs layer');
+        passo('Downloading', 50);
+        return setTimeout(() => { passo('Pull complete'); resposta.end(); }, segurarDownload);
+    }
     const tamanho = /resize\?h=(\d+)&w=(\d+)/.exec(pedido.url);
     tamanho && tamanhos.push([Number(tamanho[2]), Number(tamanho[1])]);
     resposta.writeHead(tamanho ? 200 : 201, { 'Content-Type': 'application/json' });
@@ -66,6 +79,7 @@ servidorDoDocker.on('upgrade', (_, socket) => {
     });
 });
 servidorDoDocker.listen(canal);
+let lerDevagar = 0; // ms que ele leva para listar uma pasta
 let segurar = 0; // ms que o Docker de mentira leva para terminar um envio
 /** Os nomes que o tar leva: cada um vem no registro "path=" do cabeçalho estendido. */
 async function lerTar(entrada) {
@@ -135,6 +149,9 @@ if (!DE_VERDADE) {
         if (!falso.ligado) {
             return { codigo: 1, saida: '', texto: 'error during connect: this error may indicate that the docker daemon is not running' };
         }
+        if (acao === 'exec' && resto.includes('ls')) {
+            await pausa(lerDevagar);
+        }
         if (acao === 'cp') {
             const nomes = await lerTar(entrada);
             await pausa(segurar);
@@ -194,6 +211,35 @@ async function testar(tela) {
         await testarContainers();
     }
     await js("$('docker-adicionar').click()");
+    await ate('mostra as favoritas', "$('favoritas-lista').querySelectorAll('.imagem-do-hub').length === 5 && !$('imagens-pronto').hidden");
+    await pausa(1500);
+    await js("const antes = containers; containers = { ...antes, instalado: false, ligado: false }; desenharImagens(); containers = antes;");
+    await ate('sem o Docker, oferece baixar', "!$('imagens-instalar').hidden && $('imagens-pronto').hidden");
+    await foto('65-sem-docker');
+    await js("$('imagens-instalar').click()");
+    await ate('abre a página do Docker', () => abertas.at(-1) === 'https://www.docker.com/products/docker-desktop/');
+    abertas.length = 0;
+    await js("desenharImagens()");
+    await js("$('imagens-termo').value = 'redis:7'; $('imagens-pesquisar').click()");
+    await ate('pesquisando mostra o spinner', "!!$('imagens-resultados').querySelector('.spinner')");
+    await ate('lista as imagens achadas', "$('imagens-resultados').querySelectorAll('.imagem-do-hub').length === 2 && $('imagens-resultados').innerText.includes('bitnami/redis:7')");
+    const doResultado = (ref, o) => `$('imagens-resultados').querySelector('[data-ref="${ref}"] ${o}')`;
+    await js(`${doResultado('bitnami/redis:7', '.estrela')}.click()`);
+    await ate('a estrela guarda nas favoritas', "!!$('favoritas-lista').querySelector('[data-ref=\\'bitnami/redis:7\\']')");
+    segurarDownload = 1500;
+    await js(`${doResultado('redis:7', '.baixar')}.click()`);
+    await ate('mostra o percentual do download', "/^Baixando redis:7… 35%$/.test($('imagens-aviso').textContent) && !$('imagens-barra').hidden");
+    await foto('66-imagens');
+    await ate('avisa que baixou', "$('imagens-aviso').textContent === 'Imagem redis:7 baixada com sucesso' && $('imagens-barra').hidden");
+    assert(pedidosDeImagem.at(-1).includes('fromImage=redis&tag=7'), pedidosDeImagem.at(-1));
+    segurarDownload = 3000;
+    await js(`${doResultado('bitnami/redis:7', '.baixar')}.click()`);
+    await ate('começa outro download', "!$('imagens-cancelar').hidden");
+    await js("$('imagens-cancelar').click()");
+    await ate('cancela o download', "$('imagens-aviso').textContent === 'Download cancelado.'");
+    await js("$('docker-adicionar').click()");
+    await ate('o + abre a aba de imagens', "!$('imagens-pagina').hidden && !$('imagens-projeto').hidden");
+    await js("$('imagens-ferramentas').click()");
     await ate('mostra as ferramentas do projeto', "document.querySelectorAll('.cartao-do-docker').length === 4 && !$('docker-vazio').hidden");
     assert(!fs.existsSync(path.join(loja, 'compose.yaml')), 'olhar não cria nada');
     await ate('o phpMyAdmin espera o MySQL', "document.querySelector('[data-docker=\"mais-phpmyadmin\"]').disabled");
@@ -229,6 +275,16 @@ async function testar(tela) {
         const naTrilha = (nome) => js(`[...$('files-trilha').querySelectorAll('button')].find((b) => (b.textContent || '/') === '${nome}').click()`);
         const naLista = (nome) => js(`[...$('files-lista').querySelectorAll('button')].find((b) => b.textContent === '${nome}').click()`);
         await ate('Files começa na raiz', async () => await itens() === 'tmp,var' && await trilha() === '');
+        assert(await js("!$('docker-listas').classList.contains('carregando')"), 'o spinner da lateral sai com a primeira resposta');
+        lerDevagar = 1500;
+        await js("$('files-atualizar').click()");
+        await ate('gira enquanto lê a pasta', "!!$('files-lista').querySelector('.spinner')");
+        await foto('68-spinner');
+        await ate('e para quando a lista chega', "!$('files-lista').querySelector('.spinner')");
+        lerDevagar = 0;
+        await js("$('docker-listas').classList.add('carregando')");
+        await foto('67-spinner-lateral');
+        await js("$('docker-listas').classList.remove('carregando')");
         await naLista('var');
         await ate('entra em var', async () => await itens() === '..,www');
         await naLista('www');
@@ -236,6 +292,7 @@ async function testar(tela) {
         await naTrilha('var');
         await ate('clicar em uma parte lista a pasta dela', async () => await itens() === '..,www' && await trilha() === '/var');
         await naTrilha('/');
+        await ate('a casa volta à raiz', async () => await itens() === 'tmp,var');
         await naLista('tmp');
         await ate('Files lista pastas e arquivos', async () => await itens() === '..,sessoes,x.log');
         assert(await js("[...document.querySelectorAll('.aba')].some((a) => a.textContent.includes('Files · outro'))"), 'Files é uma aba');

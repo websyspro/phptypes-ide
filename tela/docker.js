@@ -197,7 +197,6 @@ function cartaoDaFerramenta({ id, nome, grupo, precisa }) {
 
 function ligarDocker() {
     $('docker-atualizar').onclick = atualizarDocker;
-    $('docker-adicionar').onclick = abrirFerramentasDoProjeto;
     $('docker-abrir').onclick = () => tentar(async () => {
         await ponte.abrirDockerDesktop();
         recado('Abrindo o Docker. Ele leva um pouco para ficar pronto, e a tela avisa.');

@@ -3,6 +3,7 @@
 const fs = require('fs');
 
 const MAXIMO_RECENTES = 8;
+const IMAGENS_COMUNS = ['mysql:8.4', 'postgres:17', 'redis:7', 'nginx:alpine', 'php:8.4-apache'];
 
 /** Preferências da pessoa, guardadas fora dos projetos. */
 class Preferencias {
@@ -40,6 +41,16 @@ class Preferencias {
 
     escolherPhp(pasta, caminho) {
         this.dados.phpDoProjeto = { ...this.dados.phpDoProjeto, [pasta]: caminho };
+        this.gravar();
+    }
+
+    /** As imagens do Docker que a pessoa quer à mão; até ela mexer, as mais comuns. */
+    get imagensFavoritas() {
+        return Array.isArray(this.dados.imagensFavoritas) ? this.dados.imagensFavoritas : IMAGENS_COMUNS;
+    }
+
+    set imagensFavoritas(lista) {
+        this.dados.imagensFavoritas = lista;
         this.gravar();
     }
 

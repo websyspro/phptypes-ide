@@ -127,11 +127,11 @@
    <section id="docker" hidden>
     <div class="titulo">
       <span>Docker</span>
-      <button id="docker-adicionar" class="icone" title="Ferramentas para o projeto" aria-label="Ferramentas para o projeto"><span data-icone="mais"></span></button>
+      <button id="docker-adicionar" class="icone" title="Imagens e ferramentas" aria-label="Imagens e ferramentas"><span data-icone="mais"></span></button>
       <button id="docker-atualizar" class="icone" title="Atualizar" aria-label="Atualizar"><span data-icone="recarregar"></span></button>
     </div>
     <p id="containers-recado" role="status"></p>
-    <div id="docker-listas">
+    <div id="docker-listas" class="carregando">
       <div class="grupo-docker aberto" data-grupo="containers">
         <h2><button aria-expanded="true" aria-controls="dobra-containers"><span data-icone="lado"></span>Container</button></h2>
         <div class="dobra" id="dobra-containers"><div>
@@ -333,6 +333,29 @@
         </form>
       </section>
       <section id="exec-pagina" aria-label="Terminal do container" hidden></section>
+      <section id="imagens-pagina" aria-labelledby="imagens-titulo" hidden>
+        <form>
+          <h1 id="imagens-titulo">Imagens do Docker</h1>
+          <p id="imagens-estado" role="status"></p>
+          <button type="button" id="imagens-instalar" class="botao principal" hidden>Baixar Docker</button>
+          <button type="button" id="imagens-ligar" class="botao principal" hidden>Ligar o Docker</button>
+          <div id="imagens-pronto" hidden>
+            <h2>Favoritas</h2>
+            <div id="favoritas-lista" class="lista-de-imagens"></div>
+            <h2>Pesquisar imagens</h2>
+            <div class="junto">
+              <input id="imagens-termo" type="search" placeholder="mysql, redis:7, nginx:alpine" aria-label="Nome da imagem" spellcheck="false" autocomplete="off">
+              <button id="imagens-pesquisar" class="botao principal">Pesquisar</button>
+            </div>
+            <div id="imagens-resultados" class="lista-de-imagens" aria-live="polite"></div>
+          </div>
+          <div id="imagens-projeto">
+            <h2>Ferramentas do projeto</h2>
+            <button type="button" id="imagens-ferramentas" class="botao">Escolher ferramentas para o projeto aberto</button>
+          </div>
+          <footer id="imagens-rodape" hidden><p id="imagens-aviso" role="status"></p><progress id="imagens-barra" max="100" value="0" aria-label="Andamento do download"></progress><button type="button" id="imagens-cancelar" class="botao">Cancelar</button></footer>
+        </form>
+      </section>
       <section id="composer" aria-label="Pacotes do Composer" hidden>
         <form id="procura">
           <input id="busca" type="search" placeholder="Procurar pacotes, como monolog" aria-label="Procurar pacotes" spellcheck="false" autocomplete="off">
@@ -561,6 +584,7 @@
 <script src="docker.js"></script>
 <script src="containers.js"></script>
 <script src="exec.js"></script>
+<script src="imagens.js"></script>
 <script src="rotas.js"></script>
 <script src="bancos.js"></script>
 <script src="composer.js"></script>

@@ -23,6 +23,7 @@ const { Rotas } = require('./rotas');
 const { Bancos, perigoDe } = require('./bancos');
 const { Docker, FERRAMENTAS, acharDockerDesktop } = require('./docker');
 const { Exec, conferirSessao } = require('./exec');
+const { Imagens, conferirReferencia } = require('./imagens');
 const { Containers } = require('./containers');
 const { ARQUIVO: ARQUIVO_DO_ACTIONS } = require('./actions');
 const { espelhoDe, geradoDe, ehCompilado } = require('./espelho');
@@ -84,6 +85,7 @@ const publicador = new Publicador(composer, (...a) => net.fetch(...a), (texto) =
 const docker = new Docker((pasta, texto) => avisar('saida', { pasta, texto }));
 const containers = new Containers(docker);
 const exec = new Exec(docker, (dados) => avisar('exec', dados));
+const imagens = new Imagens(() => exec.canal(), (dados) => avisar('imagem', dados));
 let paraContainer = []; // os arquivos escolhidos para o envio
 const git = new Git(publicador, (pasta, texto) => avisar('saida', { pasta, texto }));
 
@@ -876,6 +878,17 @@ const acoes = {
     escreverNoExec: (sessao, texto) => exec.escrever(sessao, String(texto)),
     redimensionarExec: (sessao, colunas, linhas) => exec.redimensionar(sessao, colunas, linhas),
     fecharExec: (sessao) => exec.fechar(sessao),
+    paginaDoDocker: () => shell.openExternal('https://www.docker.com/products/docker-desktop/'),
+    pesquisarImagens: (termo) => imagens.pesquisar(termo),
+    baixarImagem: (ref) => imagens.baixar(ref),
+    cancelarImagem: () => imagens.cancelar(),
+    imagensFavoritas: () => preferencias.imagensFavoritas,
+    /** @returns {string[]} a lista depois da mudança */
+    favoritarImagem: (ref, favorita) => {
+        const outras = preferencias.imagensFavoritas.filter((r) => r !== conferirReferencia(ref));
+        preferencias.imagensFavoritas = favorita ? [...outras, ref] : outras;
+        return preferencias.imagensFavoritas;
+    },
     logsDoContainer: (id) => containers.logs(id),
     statsDoContainer: (id) => containers.stats(id),
     abrirDockerDesktop: async () => {

@@ -1,5 +1,5 @@
 'use strict';
-/* global ponte, $, criar, tentar, icone, ferramenta, projeto, voltarAoArquivo, deixarSo, desenharAbas, abrirMenuEm, fecharMenu, recado, abrirExec, fecharExec */
+/* global ponte, $, criar, tentar, icone, ferramenta, projeto, voltarAoArquivo, deixarSo, desenharAbas, abrirMenuEm, fecharMenu, recado, abrirExec, fecharExec, imagensNaFrente, desenharImagens */
 
 const ESPERA_DOS_CONTAINERS = 4000; // a lista
 const ESPERA_DO_CONTAINER = 2000; // o log e os números da aba
@@ -21,7 +21,7 @@ const containerNaFrente = () => !$('container-pagina').hidden;
 /** Consulta agora e, com a lista ou a aba à vista, de tempos em tempos. */
 function atualizarContainers() {
     clearTimeout(esperaDosContainers);
-    if (ferramenta === 'docker' || containerAberto) {
+    if (ferramenta === 'docker' || containerAberto || imagensNaFrente()) {
         tentar(consultarContainers);
     }
 }
@@ -78,6 +78,7 @@ function voltarAoSelecionado() {
 
 function desenharContainers() {
     const { erro, instalado, ligado, containers: lista, imagens, volumes, builds, cache } = containers;
+    $('docker-listas').classList.remove('carregando'); // o spinner é só até a primeira resposta
     $('containers-recado').textContent = erro ?? (instalado === false ? 'O Docker não está instalado nesta máquina. Baixe o Docker Desktop em docker.com e abra a IDE de novo.' : '');
     $('containers-vazio').hidden = !ligado || lista.length > 0;
     $('docker-ligado').hidden = !instalado;
@@ -96,6 +97,7 @@ function desenharContainers() {
     $('cache-vazio').hidden = !ligado || Boolean(cache);
     $('cache-lista').replaceChildren(...(cache ? [linhaDoCache(cache)] : []));
     $('docker-listas').scrollTop = rolagem;
+    desenharImagens();
     foco && document.querySelector(`[data-container="${foco}"]`)?.focus();
     focoNoBotao && document.querySelector(`[data-acoes="${focoNoBotao}"]`)?.focus();
 }
@@ -407,7 +409,7 @@ async function navegar(campo, trilha, lista, id, comArquivos = false) {
         navegar(campo, trilha, lista, id, comArquivos);
     };
     desenharTrilha(trilha, pasta, ir);
-    lista.replaceChildren(aviso('Lendo…'));
+    lista.replaceChildren(criar('p', { className: 'lendo' }, criar('i', { className: 'spinner' }), 'Lendo…'));
     const { conteudo, erro } = await ponte.conteudoDoContainer(id, pasta).then((c) => ({ conteudo: c }), (e) => ({ erro: e.message }));
     if (esta !== lista.consulta) {
         return;
