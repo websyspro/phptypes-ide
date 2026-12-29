@@ -1,5 +1,5 @@
 'use strict';
-/* global ponte, $, criar, tentar, icone, deixarSo, desenharAbas, voltarAoArquivo, projeto, containers, consultarContainers, atualizarContainers, abrirFerramentasDoProjeto, desenharContainers, recado */
+/* global ponte, $, criar, tentar, icone, deixarSo, desenharAbas, voltarAoArquivo, containers, consultarContainers, atualizarContainers, desenharContainers, recado */
 /* exported baixarImagem, abrirImagens, abasDasImagens, desenharImagens, imagensNaFrente, ligarImagens */
 
 // A aba do "+" do Docker: o estado do Docker, as imagens favoritas, a pesquisa e o download.
@@ -53,7 +53,6 @@ function desenharImagens() {
     $('imagens-instalar').hidden = instalado !== false;
     $('imagens-ligar').hidden = instalado !== true || pronto;
     $('imagens-pronto').hidden = !pronto;
-    $('imagens-projeto').hidden = projeto === null;
     const tem = jaBaixadas();
     $('favoritas-lista').replaceChildren(...(favoritas.length === 0 ? [criar('p', { textContent: 'Nenhuma favorita. Pesquise e marque a estrela.' })]
         : favoritas.map((ref) => cartaoDeImagem({ ref, tem }))));
@@ -167,6 +166,5 @@ function ligarImagens() {
     $('imagens-instalar').onclick = () => tentar(() => ponte.paginaDoDocker());
     $('imagens-ligar').onclick = () => $('docker-abrir').click();
     $('imagens-cancelar').onclick = () => tentar(() => ponte.cancelarImagem());
-    $('imagens-ferramentas').onclick = abrirFerramentasDoProjeto;
     ponte.ao('imagem', ({ ref, parte }) => andarImagem(ref, parte));
 }

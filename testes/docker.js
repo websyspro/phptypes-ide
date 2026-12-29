@@ -239,8 +239,8 @@ async function testar(tela) {
     await js("$('imagens-cancelar').click()");
     await ate('cancela o download', "$('imagens-aviso').textContent === 'Download cancelado.'");
     await js("$('docker-adicionar').click()");
-    await ate('o + abre a aba de imagens', "!$('imagens-pagina').hidden && !$('imagens-projeto').hidden");
-    await js("$('imagens-ferramentas').click()");
+    await ate('o + abre a aba de imagens', "!$('imagens-pagina').hidden");
+    await js('abrirFerramentasDoProjeto()'); // a tela continua pronta, sem botão que leve a ela por enquanto
     await ate('mostra as ferramentas do projeto', "document.querySelectorAll('.cartao-do-docker').length === 4 && !$('docker-vazio').hidden");
     assert(!fs.existsSync(path.join(loja, 'compose.yaml')), 'olhar não cria nada');
     await ate('o phpMyAdmin espera o MySQL', "document.querySelector('[data-docker=\"mais-phpmyadmin\"]').disabled");
