@@ -56,7 +56,9 @@ class Motor {
 async function ligarNoUbuntu() {
     await new Promise((resolve, reject) => execFile('wsl.exe', [...NO_UBUNTU, 'sh', '-c', 'service docker start && timeout 60 sh -c "until docker info >/dev/null 2>&1; do sleep 1; done"'],
         { windowsHide: true, timeout: 120_000 }, (erro) => (erro ? reject(new Error('Não consegui ligar o Docker no Ubuntu do WSL.')) : resolve())));
-    spawn('wsl.exe', [...NO_UBUNTU, 'flock', '-n', '/run/phptypes-acordado', 'sleep', 'infinity'], { detached: true, windowsHide: true, stdio: 'ignore' }).unref();
+    // pelo Start-Process: um processo solto do Node abriria uma janela de terminal na frente da pessoa
+    const argumentos = [...NO_UBUNTU, 'flock', '-n', '/run/phptypes-acordado', 'sleep', 'infinity'].map((a) => `'${a}'`).join(',');
+    execFile('powershell.exe', ['-NoProfile', '-Command', `Start-Process -WindowStyle Hidden wsl.exe -ArgumentList ${argumentos}`], { windowsHide: true }, () => {});
 }
 
 module.exports = { Motor };
