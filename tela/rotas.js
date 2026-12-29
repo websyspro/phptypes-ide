@@ -475,6 +475,7 @@ function desenharRotas() {
     $('rotas-lista').replaceChildren(cabeca, ...(workspace.pastas.length === 0 ? [criar('p', { className: 'nada', textContent: 'Crie uma pasta para as rotas.' })]
         : workspace.pastas.flatMap((pasta) => linhasDaPasta(pasta, workspace, 0))));
     desenharAmbientes(workspace);
+    pintarRota(); // o ambiente, as variáveis ou o lugar da rota podem ter mudado
     emFoco && $('rotas').querySelector(`[data-id="${emFoco}"] > button`)?.focus();
 }
 
@@ -578,6 +579,7 @@ function mostrarRota() {
         editorDaResposta = novoEditorDaRota('resposta-texto', { readOnly: true, ariaLabel: 'Resposta' });
     }
     mostrandoRota = true;
+    fecharSugestoes();
     $('rota-nome').value = rota.nome;
     $('rota-metodo').value = rota.metodo;
     $('rota-endereco').value = rota.endereco;
@@ -586,6 +588,7 @@ function mostrarRota() {
     if (editorDoCorpo.getValue() !== rota.corpo) {
         editorDoCorpo.setValue(rota.corpo);
     }
+    pintarRota();
     desenharPares('rota-campos', rota.campos, (campos) => mudouRota({ campos }));
     desenharPares('rota-cabecalhos', rota.cabecalhos, (cabecalhos) => mudouRota({ cabecalhos }));
     mostrandoRota = false;
@@ -651,6 +654,128 @@ async function enviarRota() {
         .catch((e) => ({ erro: e.message }));
     respostas.set(rota.id, resposta);
     rota === rotaEscolhida() && mostrarResposta();
+}
+
+// ---------- As variáveis do endereço ----------
+
+let sugestaoMarcada = 0;
+
+/** As que a rota enxerga, na ordem em que valem: a primeira de cada nome. */
+function variaveisDaRota() {
+    const { workspace, caminho } = achar(escolhida);
+    const ambiente = ambienteAtual(workspace);
+    const vistas = new Map();
+    for (const [dono, origem] of [[ambiente, `ambiente ${ambiente?.nome}`], ...caminho.toReversed().map((p) => [p, `pasta ${p.nome}`])]) {
+        for (const { nome, valor } of dono?.variaveis ?? []) {
+            vistas.has(nome) || vistas.set(nome, { nome, valor, origem });
+        }
+    }
+    return [...vistas.values()];
+}
+
+/** O "{{" ainda aberto antes do cursor: onde começa e o que já foi escrito. */
+function variavelSendoEscrita() {
+    const campo = $('rota-endereco');
+    const achado = /\{\{\s*([^{}]*)$/.exec(campo.value.slice(0, campo.selectionStart));
+    return achado && { inicio: achado.index, escrito: achado[1].toLowerCase() };
+}
+
+function fecharSugestoes() {
+    $('rota-sugestoes').hidden = true;
+}
+
+function sugerirVariaveis() {
+    const aberta = variavelSendoEscrita();
+    if (!aberta || achar(escolhida) === null) {
+        return fecharSugestoes();
+    }
+    const todas = variaveisDaRota();
+    const achadas = todas.filter((v) => v.nome.toLowerCase().includes(aberta.escrito));
+    const lista = $('rota-sugestoes');
+    sugestaoMarcada = 0;
+    lista.replaceChildren(...achadas.map((v, i) => {
+        const opcao = criar('button', { onmousedown: (e) => e.preventDefault(), onclick: () => usarSugestao(v.nome) },
+            criar('b', { textContent: v.nome }), criar('span', { textContent: v.valor }), criar('small', { textContent: v.origem }));
+        opcao.setAttribute('role', 'option');
+        opcao.setAttribute('aria-selected', i === 0);
+        opcao.dataset.nome = v.nome;
+        return opcao;
+    }));
+    achadas.length === 0 && lista.append(criar('p', { textContent: todas.length === 0 ? 'Nenhuma variável. Crie no ambiente ou na pasta.' : 'Nenhuma variável com esse nome.' }));
+    lista.hidden = false;
+    const campo = $('rota-endereco').getBoundingClientRect();
+    const pagina = $('rota-pagina').getBoundingClientRect();
+    Object.assign(lista.style, { left: `${campo.left - pagina.left}px`, top: `${campo.bottom - pagina.top + 4}px`, width: `${campo.width}px` });
+}
+
+function usarSugestao(nome) {
+    const campo = $('rota-endereco');
+    const { inicio } = variavelSendoEscrita();
+    const depois = campo.value.slice(campo.selectionStart).replace(/^\s*\}\}/, '');
+    const escrito = `${campo.value.slice(0, inicio)}{{${nome}}}`;
+    campo.value = escrito + depois;
+    campo.setSelectionRange(escrito.length, escrito.length);
+    campo.dispatchEvent(new Event('input')); // guarda a rota e fecha a lista
+    campo.focus();
+}
+
+/** Com a lista aberta, estas teclas são dela. @returns {boolean} true se a tecla era da lista */
+function teclaNasSugestoes(e) {
+    if ($('rota-sugestoes').hidden || e.target !== $('rota-endereco') || e.ctrlKey) {
+        return false;
+    }
+    const opcoes = [...$('rota-sugestoes').querySelectorAll('button')];
+    if (e.key === 'Escape') {
+        fecharSugestoes();
+    } else if (opcoes.length > 0 && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+        sugestaoMarcada = (sugestaoMarcada + (e.key === 'ArrowDown' ? 1 : -1) + opcoes.length) % opcoes.length;
+        opcoes.forEach((o, i) => o.setAttribute('aria-selected', i === sugestaoMarcada));
+        opcoes[sugestaoMarcada].scrollIntoView({ block: 'nearest' });
+    } else if (opcoes.length > 0 && (e.key === 'Enter' || e.key === 'Tab')) {
+        usarSugestao(opcoes[sugestaoMarcada].dataset.nome);
+    } else {
+        return false;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+    return true;
+}
+
+// ---------- As cores do endereço e o caminho ----------
+
+/** O campo não aceita cores: o texto dele fica invisível, e esta camada, atrás, escreve o mesmo com as variáveis em destaque. */
+function pintarRota() {
+    const achada = achar(escolhida);
+    if (achada === null) {
+        return;
+    }
+    const nomes = [achada.workspace.nome, ...achada.caminho.map((p) => p.nome)];
+    $('rota-caminho').replaceChildren(...nomes.flatMap((nome, i) => [...(i ? [icone('lado')] : []), criar('span', { textContent: nome })]));
+    const variaveis = variaveisDaRota();
+    // o split com parênteses guarda as variáveis nas posições ímpares
+    $('rota-cores').replaceChildren(...$('rota-endereco').value.split(/(\{\{[^{}]*\}\})/).map((pedaco, i) => {
+        if (i % 2 === 0) {
+            return document.createTextNode(pedaco);
+        }
+        const nome = pedaco.slice(2, -2).trim();
+        const variavel = variaveis.find((v) => v.nome === nome);
+        const marca = criar('mark', { className: variavel ? '' : 'falta', textContent: pedaco });
+        marca.dataset.dica = variavel ? `${variavel.valor}\n${variavel.origem}` : `A variável ${nome} não existe no ambiente nem na pasta.`;
+        return marca;
+    }));
+    rolarCores();
+}
+
+/** Endereço comprido rola para o lado, e as cores vão junto. */
+const rolarCores = () => { $('rota-cores').scrollLeft = $('rota-endereco').scrollLeft; };
+
+/** A camada fica atrás do campo: quem sabe onde o mouse está é o campo. */
+function dicaDaVariavel(e) {
+    const marca = [...$('rota-cores').querySelectorAll('mark')].find((m) => {
+        const { left, right } = m.getBoundingClientRect();
+        return e.clientX >= left && e.clientX <= right;
+    });
+    $('rota-endereco').title = marca?.dataset.dica ?? '';
 }
 
 // ---------- A resposta ----------
@@ -758,7 +883,18 @@ function ligarRotas() {
     };
     $('rota-enviar').onclick = () => (respostas.get(rotaEscolhida().id)?.enviando ? tentar(() => ponte.cancelarRota(achar(escolhida).workspace.id)) : tentar(enviarRota));
     // Só nesta página: no editor, o Ctrl+Enter abre uma linha.
+    const endereco = $('rota-endereco');
+    endereco.addEventListener('input', sugerirVariaveis);
+    endereco.addEventListener('click', sugerirVariaveis);
+    endereco.addEventListener('keyup', (e) => ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key) && sugerirVariaveis());
+    endereco.addEventListener('blur', fecharSugestoes);
+    endereco.addEventListener('input', pintarRota);
+    ['scroll', 'keyup', 'click', 'select', 'blur'].forEach((evento) => endereco.addEventListener(evento, () => requestAnimationFrame(rolarCores)));
+    endereco.addEventListener('mousemove', dicaDaVariavel);
     $('rota-pagina').addEventListener('keydown', (e) => {
+        if (teclaNasSugestoes(e)) {
+            return;
+        }
         if (e.key === 'Enter' && (e.ctrlKey || e.target === $('rota-endereco'))) {
             e.preventDefault();
             e.stopPropagation();
