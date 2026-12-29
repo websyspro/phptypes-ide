@@ -1,5 +1,5 @@
 'use strict';
-/* global ponte, $, criar, tentar, icone, ferramenta, projeto, voltarAoArquivo, deixarSo, desenharAbas, abrirMenuEm, fecharMenu, recado, abrirExec, fecharExec, imagensNaFrente, desenharImagens, baixarImagem, baixandoImagem, parteDaImagem */
+/* global confirmar, ponte, $, criar, tentar, icone, ferramenta, projeto, voltarAoArquivo, deixarSo, desenharAbas, abrirMenuEm, fecharMenu, recado, abrirExec, fecharExec, imagensNaFrente, desenharImagens, baixarImagem, baixandoImagem, parteDaImagem */
 
 const ESPERA_DOS_CONTAINERS = 4000; // a lista
 const ESPERA_DO_CONTAINER = 2000; // o log e os números da aba
@@ -218,12 +218,16 @@ async function mudarContainer(c, acao) {
     if (fazendoNoContainer.has(c.id)) {
         return;
     }
+    if (acao === 'excluir' && !await confirmar({ titulo: `Excluir o container ${c.nome}?`, texto: 'O container sai do Docker. Os volumes, com os dados, continuam guardados.', botao: 'Excluir' })) {
+        return;
+    }
     fazendoNoContainer.set(c.id, acao);
     desenharContainers();
     try {
         if (acao !== 'excluir') {
             await ponte.mudarContainer(c.id, acao);
-        } else if (await ponte.excluirContainer(c.id, c.nome)) {
+        } else {
+            await ponte.excluirContainer(c.id);
             containerAberto?.id === c.id && fecharContainer();
             envio?.id === c.id && fecharEnvio();
             files?.id === c.id && fecharFiles();
@@ -279,14 +283,24 @@ function linhaDoBuild({ ref, nome, estado, criado, segundos }) {
 const linhaDoCache = ({ tamanho, itens }) => linhaComLixeira({ tipo: 'cache', ref: 'cache', nome: tamanho, detalhe: itens === 1 ? '1 item' : `${itens} itens`, cor: '',
     dica: 'O que o Docker guarda para os próximos builds irem mais rápido' });
 
+/** tipo => [o que é, o que acontece] */
+const AO_EXCLUIR = {
+    imagem: ['a imagem', 'Ela sai do Docker. Para usar de novo, é preciso baixar outra vez.'],
+    volume: ['o volume', 'Os dados guardados nele são apagados, e não dá para recuperar.'],
+    build: ['o build', 'O registro dele sai do histórico.'],
+    cache: ['o cache de build', 'O próximo build refaz o que estava guardado, e pode demorar mais.'],
+};
+
 async function excluirDoDocker(tipo, ref, nome) {
-    if (fazendoNoContainer.has(ref)) {
+    const [oQue, texto] = AO_EXCLUIR[tipo];
+    const pergunta = tipo === 'cache' ? { titulo: `Limpar ${oQue} (${nome})?`, botao: 'Limpar' } : { titulo: `Excluir ${oQue} ${nome}?`, botao: 'Excluir' };
+    if (fazendoNoContainer.has(ref) || !await confirmar({ ...pergunta, texto })) {
         return;
     }
     fazendoNoContainer.set(ref, 'excluir');
     desenharContainers();
     try {
-        await ponte.excluirDoDocker(tipo, ref, nome);
+        await ponte.excluirDoDocker(tipo, ref);
     } finally {
         fazendoNoContainer.delete(ref);
         desenharContainers();

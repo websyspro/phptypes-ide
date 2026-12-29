@@ -188,6 +188,20 @@ if (!DE_VERDADE) {
 
 async function testar(tela) {
     const js = (codigo) => tela.executeJavaScript(codigo);
+    // as exclusões do Docker perguntam em um diálogo da tela: responde como o "resposta" mandar
+    let fotografado = false;
+    setInterval(async () => {
+        if (!await js("Boolean(document.getElementById('confirmacao')?.open)").catch(() => false)) {
+            return;
+        }
+        if (!fotografado && process.env.PHPTYPES_FOTOS) {
+            fotografado = true;
+            await pausa(300);
+            fs.writeFileSync(path.join(process.env.PHPTYPES_FOTOS, '61-confirmacao.png'), (await tela.capturePage()).toPNG());
+        }
+        const titulo = await js(`(() => { const d = $('confirmacao'); if (!d.open) return null; const t = $('confirmacao-titulo').textContent; (${resposta === 0} ? $('confirmacao-ok') : d.querySelector('[value=cancelar]')).click(); return t; })()`);
+        titulo !== null && perguntas.push(titulo);
+    }, 150);
     const ate = async (nome, conferir, tempo = DE_VERDADE ? 100_000 : 12_000) => {
         for (const fim = Date.now() + tempo; Date.now() < fim;) {
             if (await Promise.resolve().then(() => (typeof conferir === 'string' ? js(conferir) : conferir())).catch(() => false)) {

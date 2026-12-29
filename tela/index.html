@@ -569,6 +569,14 @@
 
 <footer id="rodape"><button id="resumo" hidden></button><button id="endereco" title="Mostrar a página" hidden></button><span id="rodando"></span><span class="espaco"></span><span id="posicao"></span><span id="linguagem"></span></footer>
 <div id="recados" role="status" aria-live="polite"></div>
+<dialog id="confirmacao" aria-labelledby="confirmacao-titulo" aria-describedby="confirmacao-texto">
+  <form method="dialog">
+    <span data-icone="lixeira" aria-hidden="true"></span>
+    <h2 id="confirmacao-titulo"></h2>
+    <p id="confirmacao-texto"></p>
+    <div><button type="button" class="botao" value="cancelar" autofocus>Cancelar</button><button type="button" id="confirmacao-ok" class="botao perigo" value="ok"></button></div>
+  </form>
+</dialog>
 <script src="/xterm/xterm/lib/xterm.js"></script>
 <script src="/xterm/addon-fit/lib/addon-fit.js"></script>
 <script src="/monaco/vs/loader.js"></script>
@@ -581,6 +589,7 @@
 <script src="containers.js"></script>
 <script src="exec.js"></script>
 <script src="imagens.js"></script>
+<script src="confirmar.js"></script>
 <script src="rotas.js"></script>
 <script src="bancos.js"></script>
 <script src="composer.js"></script>

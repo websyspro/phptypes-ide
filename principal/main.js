@@ -817,49 +817,15 @@ const acoes = {
     abrirPaginaDoDocker: (pasta, id) => shell.openExternal(docker.endereco(doProjeto(pasta).pasta, ferramentaDoDocker(id))),
     listarContainers: () => containers.listar(),
     mudarContainer: (id, acao) => containers.mudar(id, acao),
-    /** @returns {Promise<boolean>} false se a pessoa desistiu */
-    excluirContainer: async (id, nome) => {
-        const { response } = await dialog.showMessageBox(janela, {
-            type: 'question',
-            message: `Excluir o container ${nome}?`,
-            detail: 'O container sai do Docker. Os volumes, com os dados, continuam guardados.',
-            buttons: ['Excluir', 'Cancelar'],
-            defaultId: 1,
-            cancelId: 1,
-            noLink: true,
-        });
-        if (response !== 0) {
-            return false;
+    excluirContainer: (id) => containers.excluir(id), // a tela pergunta antes
+    excluirDoDocker: (tipo, ref) => {
+        if (tipo === 'cache') {
+            return containers.limparCache();
         }
-        await containers.excluir(id);
-        return true;
-    },
-    /** @returns {Promise<boolean>} false se a pessoa desistiu */
-    excluirDoDocker: async (tipo, ref, nome) => {
-        const textos = {
-            imagem: ['a imagem', 'Ela sai do Docker. Para usar de novo, é preciso baixar outra vez.'],
-            volume: ['o volume', 'Os dados guardados nele são apagados, e não dá para recuperar.'],
-            build: ['o build', 'O registro dele sai do histórico.'],
-            cache: ['o cache de build', 'O próximo build refaz o que estava guardado, e pode demorar mais.'],
-        };
-        if (!Object.hasOwn(textos, tipo)) {
+        if (!['imagem', 'volume', 'build'].includes(tipo)) {
             throw new Error('Não sei o que excluir.');
         }
-        const [oQue, detail] = textos[tipo];
-        const { response } = await dialog.showMessageBox(janela, {
-            type: tipo === 'volume' ? 'warning' : 'question',
-            message: tipo === 'cache' ? `Limpar ${oQue} (${nome})?` : `Excluir ${oQue} ${nome}?`,
-            detail,
-            buttons: [tipo === 'cache' ? 'Limpar' : 'Excluir', 'Cancelar'],
-            defaultId: 1,
-            cancelId: 1,
-            noLink: true,
-        });
-        if (response !== 0) {
-            return false;
-        }
-        await (tipo === 'cache' ? containers.limparCache() : containers.excluirItem(tipo, ref));
-        return true;
+        return containers.excluirItem(tipo, ref);
     },
     /** @returns {Promise<string[]>} os nomes, para a tela; os caminhos ficam aqui */
     escolherParaContainer: async () => {

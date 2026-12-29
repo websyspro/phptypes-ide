@@ -1259,6 +1259,9 @@ function ligarTela() {
         const tecla = (e.ctrlKey ? 'ctrl+' : '') + (e.altKey ? 'alt+' : '') + (e.shiftKey ? 'shift+' : '')
             + (e.key.length === 1 ? e.key.toLowerCase() : e.key);
         // dentro do terminal as teclas são dele: Ctrl+W, Ctrl+P e Ctrl+S fazem parte do shell
+        if ($('confirmacao').open) { // com uma pergunta na tela, os atalhos esperam
+            return;
+        }
         if (e.target.closest?.('.xterm')) {
             return;
         }
