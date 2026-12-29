@@ -800,6 +800,14 @@ const acoes = {
     lerRotas: () => rotas.ler(),
     guardarRotas: (workspaces) => rotas.guardar(workspaces),
     /** @param {?string} qual o projeto aberto, para os endereços que começam com "/" */
+    escolherArquivoDoCorpo: async () => {
+        const { canceled, filePaths } = await dialog.showOpenDialog(janela, { title: 'Arquivo para o corpo do pedido', buttonLabel: 'Escolher', properties: ['openFile'] });
+        return canceled ? null : filePaths[0];
+    },
+    codigoDaRota: (rota, qual, linguagem) => {
+        const aberto = qual ? doProjeto(qual) : null;
+        return rotas.codigo(rota, aberto && (aberto.execucao.endereco ?? `http://localhost:${lerConfiguracao(aberto.pasta).porta}`), linguagem);
+    },
     enviarRota: (workspace, rota, qual) => {
         const aberto = qual ? doProjeto(qual) : null;
         const servidor = aberto && (aberto.execucao.endereco ?? `http://localhost:${lerConfiguracao(aberto.pasta).porta}`);

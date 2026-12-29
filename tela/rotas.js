@@ -16,6 +16,7 @@ let doAmbiente = null; // { workspace, ambiente } quando o formulário é de um 
 const respostas = new Map();
 let abaDasRotas = false; // a aba continua quando outra fica na frente
 let editorDoCorpo = null;
+let editoresDoGraphql = null; // [consulta, variáveis], criados na primeira vez
 let editorDaResposta = null;
 let mostrandoRota = false; // a tela está sendo preenchida: nada disso é mudança da pessoa
 let porSalvar = null; // a espera para salvar
@@ -486,7 +487,7 @@ function abrirRota(rota) {
 }
 
 function novaRota(pasta) {
-    const rota = { id: crypto.randomUUID(), nome: '', metodo: 'GET', endereco: '/', token: '', cabecalhos: [], tipo: 'nenhum', corpo: '', campos: [] };
+    const rota = { id: crypto.randomUUID(), nome: '', metodo: 'GET', endereco: '/', token: '', cabecalhos: [], tipo: 'nenhum', corpo: '', campos: [], partes: [], formato: 'json', arquivo: '', consulta: '', variaveisDaConsulta: '' };
     pasta.rotas.push(rota);
     fechados.delete(pasta.id);
     abrirRota(rota);
@@ -556,6 +557,7 @@ function mudouRota(mudancas) {
     Object.assign(rotaEscolhida(), mudancas);
     clearTimeout(porSalvar);
     porSalvar = setTimeout(guardarRotas, PAUSA_DA_ROTA);
+    atualizarCodigo();
 }
 
 /** Ao fechar a IDE. */
@@ -574,7 +576,7 @@ function mostrarRota() {
         return;
     }
     if (editorDoCorpo === null) {
-        editorDoCorpo = novoEditorDaRota('rota-json', { language: 'json', ariaLabel: 'Corpo em JSON' });
+        editorDoCorpo = novoEditorDaRota('rota-json', { language: 'json', ariaLabel: 'Corpo em texto' });
         editorDoCorpo.onDidChangeModelContent(() => mudouRota({ corpo: editorDoCorpo.getValue() }));
         editorDaResposta = novoEditorDaRota('resposta-texto', { readOnly: true, ariaLabel: 'Resposta' });
     }
@@ -585,29 +587,114 @@ function mostrarRota() {
     $('rota-endereco').value = rota.endereco;
     $('rota-token').value = rota.token;
     $('rota-tipo').value = rota.tipo;
+    $('rota-formato').value = rota.formato ?? 'json';
     if (editorDoCorpo.getValue() !== rota.corpo) {
         editorDoCorpo.setValue(rota.corpo);
     }
     pintarRota();
-    desenharPares('rota-campos', rota.campos, (campos) => mudouRota({ campos }));
-    desenharPares('rota-cabecalhos', rota.cabecalhos, (cabecalhos) => mudouRota({ cabecalhos }));
+    desenharParams();
+    desenharPares('rota-campos', rota.campos, (campos) => mudouRota({ campos }), true);
+    desenharPares('rota-cabecalhos', rota.cabecalhos, (cabecalhos) => {
+        mudouRota({ cabecalhos });
+        marcarAbas();
+    }, true);
+    marcarAbas();
+    desenharPartes();
+    mostrarArquivo();
     mostrandoRota = false;
     mostrarTipoDoCorpo();
     mostrarResposta();
+    escreverCodigo();
 }
 
 function mostrarTipoDoCorpo() {
-    const { tipo } = rotaEscolhida();
-    $('rota-json').hidden = tipo !== 'json';
+    const { tipo, formato = 'json' } = rotaEscolhida();
+    $('rota-json').hidden = tipo !== 'texto';
+    $('rota-formato').hidden = tipo !== 'texto';
     $('rota-campos').hidden = tipo !== 'formulario';
+    $('rota-partes').hidden = tipo !== 'multipart';
+    $('rota-arquivo').hidden = tipo !== 'binario';
+    $('rota-graphql').hidden = tipo !== 'graphql';
     $('rota-sem-corpo').hidden = tipo !== 'nenhum';
+    const linguas = { json: 'json', texto: 'plaintext', xml: 'xml', html: 'html', javascript: 'javascript' };
+    monaco.editor.setModelLanguage(editorDoCorpo.getModel(), linguas[formato]);
+    tipo === 'graphql' && mostrarGraphql();
 }
 
-/** Linhas de nome e valor. Sempre sobra uma vazia no fim, para escrever a próxima. */
-function desenharPares(id, pares, aoMudar) {
-    const linhas = () => [...$(id).children];
-    const ler = () => linhas().map((l) => ({ nome: l.children[0].value, valor: l.children[1].value })).filter((p) => p.nome !== '' || p.valor !== '');
-    const linhaNova = ({ nome, valor }) => {
+function mostrarGraphql() {
+    editoresDoGraphql ??= [['rota-consulta', 'consulta', 'graphql', 'Query do GraphQL'], ['rota-consulta-variaveis', 'variaveisDaConsulta', 'json', 'Variáveis do GraphQL']]
+        .map(([id, campo, language, ariaLabel]) => {
+            const editor = novoEditorDaRota(id, { language, ariaLabel });
+            editor.onDidChangeModelContent(() => mudouRota({ [campo]: editor.getValue() }));
+            return { editor, campo };
+        });
+    const rota = rotaEscolhida();
+    const antes = mostrandoRota;
+    mostrandoRota = true; // pôr o texto da rota no editor não é uma mudança
+    for (const { editor, campo } of editoresDoGraphql) {
+        editor.getValue() !== (rota[campo] ?? '') && editor.setValue(rota[campo] ?? '');
+    }
+    mostrandoRota = antes;
+}
+
+function mostrarArquivo() {
+    const { arquivo = '' } = rotaEscolhida();
+    $('rota-arquivo').querySelector('span').textContent = arquivo || 'Nenhum arquivo escolhido.';
+}
+
+/** O form-data: cada linha é um texto ou um arquivo. Sempre sobra uma vazia no fim. */
+function desenharPartes() {
+    const caixa = $('rota-partes');
+    const linhas = () => [...caixa.querySelectorAll(':scope > .par')];
+    const guardar = () => mudouRota({ partes: linhas().map((l) => l.parte).filter((p) => p.nome !== '' || p.valor !== '') });
+    const linhaNova = (parte) => {
+        const nome = criar('input', { value: parte.nome, placeholder: 'Chave', spellcheck: false, ariaLabel: 'Chave' });
+        const tipo = criar('select', { ariaLabel: 'Tipo do campo' }, criar('option', { value: 'texto', textContent: 'Texto' }), criar('option', { value: 'arquivo', textContent: 'Arquivo' }));
+        tipo.value = parte.tipo;
+        const lugar = criar('div', { className: 'valor' });
+        const tirar = criar('button', { type: 'button', className: 'icone', title: 'Tirar', ariaLabel: 'Tirar' }, icone('fechar'));
+        const linha = criar('div', { className: 'par' }, nome, tipo, lugar, tirar);
+        linha.parte = { ...parte };
+        const mudou = () => {
+            if (linha === linhas().at(-1)) {
+                caixa.append(linhaNova({ nome: '', tipo: 'texto', valor: '' }));
+            }
+            guardar();
+        };
+        const desenharValor = () => {
+            if (linha.parte.tipo === 'arquivo') {
+                const escolher = criar('button', { type: 'button', textContent: linha.parte.valor.split(/[\\/]/).pop() || 'Escolher arquivo', title: linha.parte.valor });
+                escolher.onclick = async () => {
+                    const caminho = await ponte.escolherArquivoDoCorpo();
+                    if (caminho) {
+                        linha.parte.valor = caminho;
+                        desenharValor();
+                        mudou();
+                    }
+                };
+                lugar.replaceChildren(escolher);
+            } else {
+                const valor = criar('input', { value: linha.parte.valor, placeholder: 'Valor', spellcheck: false, ariaLabel: 'Valor' });
+                valor.oninput = () => { linha.parte.valor = valor.value; mudou(); };
+                lugar.replaceChildren(valor);
+            }
+        };
+        desenharValor();
+        nome.oninput = () => { linha.parte.nome = nome.value; mudou(); };
+        tipo.onchange = () => { Object.assign(linha.parte, { tipo: tipo.value, valor: '' }); desenharValor(); guardar(); };
+        tirar.onclick = () => { linha.remove(); guardar(); };
+        return linha;
+    };
+    const cabeca = criar('div', { className: 'cabeca' }, ...['Chave', 'Tipo', 'Valor'].map((t) => criar('span', { textContent: t })));
+    caixa.replaceChildren(cabeca, ...[...rotaEscolhida().partes ?? [], { nome: '', tipo: 'texto', valor: '' }].map(linhaNova));
+}
+
+/** Linhas de nome e valor. Sempre sobra uma vazia no fim, para escrever a próxima. "comDescricao" faz delas uma tabela. */
+function desenharPares(id, pares, aoMudar, comDescricao = false) {
+    const linhas = () => [...$(id).querySelectorAll(':scope > .par')];
+    const ler = () => linhas().map((l) => ({ nome: l.children[0].value, valor: l.children[1].value, ...(comDescricao ? { descricao: l.children[2].value } : {}) }))
+        .filter((p) => p.nome !== '' || p.valor !== '' || p.descricao);
+    const linhaNova = ({ nome, valor, descricao = '' }) => {
         const aoEscrever = () => {
             const ultima = linhas().at(-1);
             [...ultima.querySelectorAll('input')].some((c) => c.value !== '') && $(id).append(linhaNova({ nome: '', valor: '' }));
@@ -623,10 +710,12 @@ function desenharPares(id, pares, aoMudar) {
             aoMudar(ler());
         } }, icone('fechar'));
         tirar.setAttribute('aria-label', 'Tirar');
-        const linha = criar('div', { className: 'par' }, campo('Nome', nome), campo('Valor', valor), tirar);
+        const linha = criar('div', { className: 'par' }, campo(comDescricao ? 'Chave' : 'Nome', nome), campo('Valor', valor), ...(comDescricao ? [campo('Descrição', descricao)] : []), tirar);
         return linha;
     };
-    $(id).replaceChildren(...[...pares, { nome: '', valor: '' }].map(linhaNova));
+    const cabeca = criar('div', { className: 'cabeca' }, ...['Chave', 'Valor', 'Descrição'].map((t) => criar('span', { textContent: t })));
+    $(id).classList.toggle('tabela', comDescricao);
+    $(id).replaceChildren(...(comDescricao ? [cabeca] : []), ...[...pares, { nome: '', valor: '' }].map(linhaNova));
 }
 
 /** Troca cada {{nome}} do endereço pelo valor. Vale a do ambiente escolhido e, depois, a da pasta mais de dentro. */
@@ -654,6 +743,40 @@ async function enviarRota() {
         .catch((e) => ({ erro: e.message }));
     respostas.set(rota.id, resposta);
     rota === rotaEscolhida() && mostrarResposta();
+}
+
+// ---------- O código da rota ----------
+
+let editorDoCodigo = null;
+let porEscrever = null;
+
+/** Abre ou fecha o código no lugar da resposta. */
+function mostrarCodigo(aberto) {
+    $('codigo-lado').hidden = !aberto;
+    $('codigo-lado').nextElementSibling.hidden = aberto;
+    $('rota-codigo').setAttribute('aria-pressed', String(aberto));
+    aberto && escreverCodigo();
+}
+
+async function escreverCodigo() {
+    const achada = achar(escolhida);
+    if (achada === null || $('codigo-lado').hidden) {
+        return;
+    }
+    const { workspace, caminho, rota } = achada;
+    const linguagem = $('codigo-linguagem').value;
+    editorDoCodigo ??= novoEditorDaRota('codigo-texto', { readOnly: true, ariaLabel: 'Código da rota' });
+    const texto = await Promise.resolve()
+        .then(() => ponte.codigoDaRota({ ...rota, endereco: aplicarVariaveis(rota.endereco, caminho, ambienteAtual(workspace)) }, projeto?.pasta ?? null, linguagem))
+        .catch((e) => e.message.replace(/^.*?Error: /, ''));
+    monaco.editor.setModelLanguage(editorDoCodigo.getModel(), { curl: 'shell', javascript: 'javascript', php: 'php' }[linguagem]);
+    editorDoCodigo.setValue(texto);
+}
+
+/** Espera a pessoa parar de escrever. */
+function atualizarCodigo() {
+    clearTimeout(porEscrever);
+    porEscrever = setTimeout(escreverCodigo, 200);
 }
 
 // ---------- As variáveis do endereço ----------
@@ -778,6 +901,56 @@ function dicaDaVariavel(e) {
     $('rota-endereco').title = marca?.dataset.dica ?? '';
 }
 
+// ---------- Params e marcas das abas ----------
+
+/** O que vem depois do "?" no endereço é a tabela de Params: um muda o outro. */
+function separarEndereco(endereco) {
+    const [, base, consulta = '', ancora = ''] = /^([^?#]*)(?:\?([^#]*))?(#.*)?$/s.exec(endereco);
+    const ler = (texto) => texto.replace(/%(26|23|3D)/gi, (c) => decodeURIComponent(c));
+    const pares = consulta === '' ? [] : consulta.split('&').map((parte) => {
+        const igual = parte.indexOf('=');
+        return igual < 0 ? { nome: ler(parte), valor: '' } : { nome: ler(parte.slice(0, igual)), valor: ler(parte.slice(igual + 1)) };
+    });
+    return { base, pares, ancora };
+}
+
+/** Só o que separaria um param do outro é codificado: {{variáveis}} continuam como foram escritas. */
+function juntarEndereco(base, pares, ancora) {
+    const consulta = pares.filter((p) => p.nome !== '' || p.valor !== '').map(({ nome, valor }) => {
+        const chave = nome.replace(/[&#=]/g, encodeURIComponent);
+        return valor === '' ? chave : `${chave}=${valor.replace(/[&#]/g, encodeURIComponent)}`;
+    }).join('&');
+    return base + (consulta === '' ? '' : `?${consulta}`) + ancora;
+}
+
+function desenharParams() {
+    const rota = rotaEscolhida();
+    const notas = [...rota.params ?? []];
+    const pares = separarEndereco(rota.endereco).pares.map((par) => {
+        const lugar = notas.findIndex((n) => n.nome === par.nome);
+        return { ...par, descricao: lugar < 0 ? '' : notas.splice(lugar, 1)[0].descricao };
+    });
+    desenharPares('rota-params', pares, (lista) => {
+        const { base, ancora } = separarEndereco(rotaEscolhida().endereco);
+        const endereco = juntarEndereco(base, lista, ancora);
+        $('rota-endereco').value = endereco;
+        mudouRota({ endereco, params: lista.filter((p) => p.descricao).map(({ nome, descricao }) => ({ nome, valor: '', descricao })) });
+        desenharRotas();
+        marcarAbas();
+    }, true);
+}
+
+/** Quantos params e cabeçalhos há, e um ponto em quem tem token ou corpo. */
+function marcarAbas() {
+    const rota = rotaEscolhida();
+    const aba = (parte) => document.querySelector(`#rota-pagina [data-parte="${parte}"]`);
+    const contar = (parte, quantos) => { aba(parte).querySelector('small').textContent = quantos || ''; };
+    contar('rota-params', separarEndereco(rota.endereco).pares.length);
+    contar('rota-cabecalhos', rota.cabecalhos.filter((c) => c.nome.trim() !== '').length);
+    aba('rota-acesso').classList.toggle('com-ponto', rota.token !== '');
+    aba('rota-corpo').classList.toggle('com-ponto', rota.tipo !== 'nenhum');
+}
+
 // ---------- A resposta ----------
 
 function mostrarResposta() {
@@ -849,7 +1022,29 @@ function ligarPartes(grupo) {
     }
 }
 
+/** As opções do corpo respondem como um campo só: "value" é a marcada. */
+function fazerCampoDoTipo() {
+    const grupo = $('rota-tipo');
+    Object.defineProperty(grupo, 'value', {
+        get: () => grupo.querySelector('input:checked')?.value ?? 'nenhum',
+        set: (tipo) => { grupo.querySelector(`input[value="${tipo}"]`).checked = true; },
+    });
+}
+
 function ligarRotas() {
+    fazerCampoDoTipo();
+    $('rota-codigo').onclick = () => mostrarCodigo($('codigo-lado').hidden);
+    $('codigo-fechar').onclick = () => mostrarCodigo(false);
+    $('codigo-linguagem').onchange = escreverCodigo;
+    $('codigo-copiar').onclick = () => tentar(() => navigator.clipboard.writeText(editorDoCodigo.getValue()));
+    $('rota-formato').onchange = (e) => { mudouRota({ formato: e.target.value }); mostrarTipoDoCorpo(); };
+    $('rota-escolher').onclick = async () => {
+        const arquivo = await ponte.escolherArquivoDoCorpo();
+        if (arquivo) {
+            mudouRota({ arquivo });
+            mostrarArquivo();
+        }
+    };
     $('rotas-nova').onclick = () => abrirFormulario();
     $('rotas-primeira').onclick = () => abrirFormulario();
     $('ambientes-novo').onclick = () => workspaceAtual() && abrirFormularioDoAmbiente(workspaceAtual());
@@ -874,6 +1069,8 @@ function ligarRotas() {
         $(id).oninput = () => {
             mudouRota({ [campo]: $(id).value });
             campo === 'tipo' ? mostrarTipoDoCorpo() : desenharRotas();
+            campo === 'endereco' && desenharParams();
+            marcarAbas();
         };
     }
     $('rota-ver-token').onclick = () => {

@@ -4,9 +4,14 @@ const fs = require('fs');
 const path = require('path');
 const { createHash, randomUUID } = require('crypto');
 const { net, session } = require('electron');
+const { ESCRITORES } = require('./codigo');
 
 const METODOS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'];
-const TIPOS = { json: 'application/json', formulario: 'application/x-www-form-urlencoded' };
+const TIPOS = { formulario: 'application/x-www-form-urlencoded', multipart: 'multipart/form-data', texto: 'text/plain', binario: 'application/octet-stream', graphql: 'application/json' };
+const FORMATOS = { json: 'application/json', texto: 'text/plain', xml: 'application/xml', html: 'text/html', javascript: 'application/javascript' }; // os do "raw"
+const DE_ARQUIVO = { json: 'application/json', xml: 'application/xml', txt: 'text/plain', csv: 'text/csv', html: 'text/html', pdf: 'application/pdf', zip: 'application/zip',
+    png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml', mp4: 'video/mp4', mp3: 'audio/mpeg' };
+const MAIOR_ARQUIVO = 100 * 1024 * 1024;
 const NOME_DE_CABECALHO = /^[!#$%&'*+.^_`|~\w-]+$/;
 const LIMITE = 5 * 1024 * 1024; // o que a tela mostra de uma resposta
 const ESPERA = 60_000;
@@ -76,7 +81,7 @@ class Rotas {
         }
         const rota = conferir(pedido);
         const { url, doProjeto } = enderecoDe(rota.endereco, servidor);
-        const { cabecalhos, corpo } = montar(rota);
+        const { cabecalhos, corpo } = await montar(rota);
         const inicio = performance.now();
         let parou = null;
         const pedir = net.request({ method: rota.metodo, url, session: sessaoDe(workspace), useSessionCookies: true, redirect: 'manual', cache: 'no-store' });
@@ -100,6 +105,30 @@ class Rotas {
         }
     }
 
+    /** O código que faz o mesmo pedido, em cURL, JavaScript ou PHP. */
+    async codigo(pedido, servidor, linguagem) {
+        const rota = conferir(pedido);
+        const { url } = enderecoDe(rota.endereco, servidor);
+        const { tipo, token, cabecalhos, arquivo, partes } = rota;
+        // os arquivos não são lidos: o código aponta para eles
+        const porArquivo = tipo === 'binario' || tipo === 'multipart';
+        const { corpo, tipoDoCorpo } = porArquivo ? { corpo: '', tipoDoCorpo: tipo === 'binario' ? tipoDoArquivo(arquivo) : null } : await corpoDe(rota);
+        const escritos = cabecalhos.filter(({ nome }) => nome.trim() !== '').map(({ nome, valor }) => [nome.trim(), valor.trim()]);
+        const tem = (nome) => escritos.some(([n]) => n.toLowerCase() === nome);
+        return ESCRITORES[Object.hasOwn(ESCRITORES, linguagem) ? linguagem : 'curl']({
+            metodo: rota.metodo, url,
+            cabecalhos: [
+                ...(token && !tem('authorization') ? [['Authorization', `Bearer ${token}`]] : []),
+                // no form-data, quem envia é que cria a fronteira
+                ...(tipo !== 'nenhum' && tipoDoCorpo && !tem('content-type') ? [['Content-Type', tipoDoCorpo]] : []),
+                ...escritos,
+            ],
+            corpo,
+            arquivo: tipo === 'binario' ? arquivo : '',
+            partes: tipo === 'multipart' ? partes.filter(({ nome }) => nome !== '') : undefined,
+        });
+    }
+
     cancelar(workspace) {
         this.andamento.get(workspace)?.();
     }
@@ -113,7 +142,8 @@ class Rotas {
 const sessaoDe = (workspace) => session.fromPartition(`rotas-${createHash('sha256').update(String(workspace)).digest('hex').slice(0, 16)}`, { cache: false });
 
 /** Uma lista de nome e valor, como cabeçalhos, campos e variáveis. */
-const pares = (lista) => (Array.isArray(lista) ? lista : []).map((p) => ({ nome: String(p.nome ?? ''), valor: String(p.valor ?? '') }));
+const pares = (lista) => (Array.isArray(lista) ? lista : []).map((p) => ({ nome: String(p.nome ?? ''), valor: String(p.valor ?? ''),
+    ...(p.descricao ? { descricao: String(p.descricao) } : {}) }));
 
 /** Uma pasta pode ter rotas e outras pastas. */
 const conferirPasta = (p) => ({ id: String(p.id), nome: String(p.nome), descricao: String(p.descricao ?? ''), variaveis: pares(p.variaveis), pastas: (p.pastas ?? []).map(conferirPasta), rotas: p.rotas.map(conferir) });
@@ -123,13 +153,20 @@ const conferirWorkspace = (w) => ({ id: String(w.id), nome: String(w.nome), desc
     ambientes: (w.ambientes ?? []).map((a) => ({ id: String(a.id), nome: String(a.nome), variaveis: pares(a.variaveis) })) });
 
 /** Só o que a IDE conhece, no formato certo. */
-function conferir({ id, nome, metodo, endereco, token, cabecalhos, tipo, corpo, campos }) {
+function conferir({ id, nome, metodo, endereco, token, cabecalhos, tipo, corpo, campos, params, partes, formato, arquivo, consulta, variaveisDaConsulta }) {
     if (!METODOS.includes(metodo)) {
         throw new Error('Método desconhecido.');
+    }
+    if (tipo === 'json') { // já foi um tipo próprio; é um formato do raw
+        [tipo, formato] = ['texto', 'json'];
     }
     return {
         id: String(id), nome: String(nome ?? ''), metodo, endereco: String(endereco ?? '').trim(), token: String(token ?? '').trim(),
         cabecalhos: pares(cabecalhos), tipo: Object.hasOwn(TIPOS, tipo) ? tipo : 'nenhum', corpo: String(corpo ?? ''), campos: pares(campos),
+        params: pares(params), // só as descrições: os nomes e valores estão no endereço
+        partes: (Array.isArray(partes) ? partes : []).map((x) => ({ nome: String(x.nome ?? ''), tipo: x.tipo === 'arquivo' ? 'arquivo' : 'texto', valor: String(x.valor ?? '') })),
+        formato: Object.hasOwn(FORMATOS, formato) ? formato : 'json', arquivo: String(arquivo ?? ''),
+        consulta: String(consulta ?? ''), variaveisDaConsulta: String(variaveisDaConsulta ?? ''),
     };
 }
 
@@ -148,12 +185,14 @@ function enderecoDe(texto, servidor) {
 }
 
 /** O que a pessoa escreveu nos cabeçalhos vale mais que o que a IDE poria. */
-function montar({ token, cabecalhos, tipo, corpo, campos }) {
+async function montar(rota) {
+    const { token, cabecalhos, tipo } = rota;
     const escritos = cabecalhos.filter(({ nome }) => nome.trim() !== '').map(({ nome, valor }) => [nome.trim(), valor.trim()]);
     const tem = (nome) => escritos.some(([n]) => n.toLowerCase() === nome);
+    const { corpo, tipoDoCorpo } = await corpoDe(rota);
     const daIde = [
         ...(token && !tem('authorization') ? [['Authorization', `Bearer ${token}`]] : []),
-        ...(tipo !== 'nenhum' && !tem('content-type') ? [['Content-Type', TIPOS[tipo]]] : []),
+        ...(tipo !== 'nenhum' && !tem('content-type') ? [['Content-Type', tipoDoCorpo]] : []),
         ...(tem('accept') ? [] : [['Accept', '*/*']]),
     ];
     const todos = [...daIde, ...escritos];
@@ -161,8 +200,63 @@ function montar({ token, cabecalhos, tipo, corpo, campos }) {
     if (errado) {
         throw new Error(`O cabeçalho "${errado[0]}" tem um caractere que não pode ir em um pedido.`);
     }
-    const formulario = new URLSearchParams(campos.filter(({ nome }) => nome !== '').map(({ nome, valor }) => [nome, valor])).toString();
-    return { cabecalhos: todos, corpo: { json: corpo, formulario }[tipo] ?? '' };
+    return { cabecalhos: todos, corpo };
+}
+
+/** O corpo, em texto ou em bytes, e o Content-Type dele. */
+async function corpoDe({ tipo, corpo, campos, partes, formato, arquivo, consulta, variaveisDaConsulta }) {
+    const tipoDoCorpo = TIPOS[tipo];
+    if (tipo === 'texto') {
+        return { corpo, tipoDoCorpo: FORMATOS[formato] };
+    }
+    if (tipo === 'formulario') {
+        return { corpo: new URLSearchParams(campos.filter(({ nome }) => nome !== '').map(({ nome, valor }) => [nome, valor])).toString(), tipoDoCorpo };
+    }
+    if (tipo === 'graphql') {
+        let variables;
+        try {
+            variables = variaveisDaConsulta.trim() === '' ? undefined : JSON.parse(variaveisDaConsulta);
+        } catch {
+            throw new Error('As variáveis do GraphQL precisam ser um JSON, como {"id": 1}.');
+        }
+        return { corpo: JSON.stringify({ query: consulta, variables }), tipoDoCorpo };
+    }
+    if (tipo === 'binario') {
+        if (arquivo === '') {
+            throw new Error('Escolha o arquivo que vai no corpo.');
+        }
+        return { corpo: await lerArquivo(arquivo), tipoDoCorpo: tipoDoArquivo(arquivo) };
+    }
+    if (tipo !== 'multipart') {
+        return { corpo: '' };
+    }
+    const fronteira = `----PHPTypes${randomUUID()}`;
+    const entreAspas = (texto) => texto.replace(/["\r\n]/g, encodeURIComponent);
+    const pedacos = [];
+    for (const parte of partes.filter(({ nome }) => nome !== '')) {
+        const ehArquivo = parte.tipo === 'arquivo';
+        if (ehArquivo && parte.valor === '') {
+            throw new Error(`Escolha o arquivo do campo "${parte.nome}".`);
+        }
+        const extra = ehArquivo ? `; filename="${entreAspas(path.basename(parte.valor))}"\r\nContent-Type: ${tipoDoArquivo(parte.valor)}` : '';
+        pedacos.push(Buffer.from(`--${fronteira}\r\nContent-Disposition: form-data; name="${entreAspas(parte.nome)}"${extra}\r\n\r\n`),
+            ehArquivo ? await lerArquivo(parte.valor) : Buffer.from(parte.valor), Buffer.from('\r\n'));
+    }
+    pedacos.push(Buffer.from(`--${fronteira}--\r\n`));
+    return { corpo: Buffer.concat(pedacos), tipoDoCorpo: `${tipoDoCorpo}; boundary=${fronteira}` };
+}
+
+const tipoDoArquivo = (caminho) => DE_ARQUIVO[path.extname(caminho).slice(1).toLowerCase()] ?? TIPOS.binario;
+
+async function lerArquivo(caminho) {
+    const sobre = await fs.promises.stat(caminho).catch(() => null);
+    if (!sobre?.isFile()) {
+        throw new Error(`Não achei o arquivo ${caminho}.`);
+    }
+    if (sobre.size > MAIOR_ARQUIVO) {
+        throw new Error(`O arquivo ${path.basename(caminho)} passa de 100 MB.`);
+    }
+    return fs.promises.readFile(caminho);
 }
 
 function receber(pedir, corpo, parou) {
@@ -193,7 +287,7 @@ function receber(pedir, corpo, parou) {
             resposta.on('error', reject);
             resposta.on('aborted', () => reject(new Error(parou() ?? 'net::ERR_CONNECTION_RESET')));
         });
-        corpo === '' ? pedir.end() : pedir.end(corpo, 'utf8');
+        corpo.length === 0 ? pedir.end() : pedir.end(corpo);
     });
 }
 

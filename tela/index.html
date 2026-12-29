@@ -237,19 +237,34 @@
             <input id="rota-endereco" placeholder="/livros ou https://exemplo.com/livros" aria-label="Endereço" spellcheck="false">
           </div>
           <button id="rota-enviar" class="botao principal" title="Ctrl+Enter">Enviar</button>
+          <button id="rota-codigo" class="icone" type="button" title="Ver o código" aria-label="Ver o código" aria-pressed="false"><span data-icone="codigo"></span></button>
         </div>
         <div id="rota-sugestoes" role="listbox" aria-label="Variáveis" hidden></div>
         <div id="rota-lados">
           <section aria-label="Pedido">
             <div class="partes" role="tablist">
-              <button role="tab" data-parte="rota-corpo" aria-selected="true">Corpo</button>
-              <button role="tab" data-parte="rota-cabecalhos" aria-selected="false">Cabeçalhos</button>
-              <button role="tab" data-parte="rota-acesso" aria-selected="false">Token</button>
+              <button role="tab" data-parte="rota-params" aria-selected="true">Params <small></small></button>
+              <button role="tab" data-parte="rota-acesso" aria-selected="false">Authorization <small></small></button>
+              <button role="tab" data-parte="rota-cabecalhos" aria-selected="false">Cabeçalhos <small></small></button>
+              <button role="tab" data-parte="rota-corpo" aria-selected="false">Corpo <small></small></button>
             </div>
-            <div id="rota-corpo">
-              <select id="rota-tipo" aria-label="Tipo do corpo"><option value="nenhum">Sem corpo</option><option value="json">JSON</option><option value="formulario">Formulário</option></select>
+            <div id="rota-params" class="pares"></div>
+            <div id="rota-corpo" hidden>
+              <div id="rota-tipo" role="radiogroup" aria-label="Tipo do corpo">
+                <label><input type="radio" name="rota-tipo" value="nenhum">Sem corpo</label>
+                <label><input type="radio" name="rota-tipo" value="multipart">form-data</label>
+                <label><input type="radio" name="rota-tipo" value="formulario">x-www-form-urlencoded</label>
+                <label><input type="radio" name="rota-tipo" value="texto">raw</label>
+                <label><input type="radio" name="rota-tipo" value="binario">binary</label>
+                <label><input type="radio" name="rota-tipo" value="graphql">GraphQL</label>
+                <i aria-hidden="true"></i>
+                <select id="rota-formato" aria-label="Formato do raw" hidden><option value="json">JSON</option><option value="texto">Texto</option><option value="xml">XML</option><option value="html">HTML</option><option value="javascript">JavaScript</option></select>
+              </div>
               <p id="rota-sem-corpo">O pedido vai só com o endereço.</p>
               <div id="rota-json" hidden></div>
+              <div id="rota-partes" class="pares tabela" hidden></div>
+              <div id="rota-arquivo" hidden><button type="button" id="rota-escolher">Escolher arquivo</button><span></span></div>
+              <div id="rota-graphql" hidden><div><small>Query</small><div id="rota-consulta"></div></div><div><small>Variáveis (JSON)</small><div id="rota-consulta-variaveis"></div></div></div>
               <div id="rota-campos" class="pares" hidden></div>
             </div>
             <div id="rota-cabecalhos" class="pares" hidden></div>
@@ -257,6 +272,14 @@
               <div><input id="rota-token" type="password" placeholder="Cole o token" aria-label="Token" autocomplete="off" spellcheck="false"><button id="rota-ver-token" class="icone" title="Mostrar o token" aria-label="Mostrar o token" aria-pressed="false"><span data-icone="olho"></span></button></div>
               <p>Vai no cabeçalho Authorization, como Bearer. Fica cifrado neste computador, fora do projeto.</p>
             </div>
+          </section>
+          <section aria-label="Código" id="codigo-lado" hidden>
+            <div class="partes">
+              <select id="codigo-linguagem" aria-label="Linguagem do código"><option value="curl">cURL</option><option value="javascript">JavaScript (fetch)</option><option value="php">PHP (cURL)</option></select>
+              <button id="codigo-copiar" type="button" class="icone" title="Copiar" aria-label="Copiar"><span data-icone="copiar"></span></button>
+              <button id="codigo-fechar" type="button" class="icone" title="Fechar" aria-label="Fechar"><span data-icone="fechar"></span></button>
+            </div>
+            <div><div id="codigo-texto"></div></div>
           </section>
           <section aria-label="Resposta">
             <div class="partes" role="tablist">

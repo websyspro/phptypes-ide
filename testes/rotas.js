@@ -16,7 +16,7 @@ $rota = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
 $json = function ($dados, $status = 200) { http_response_code($status); header('Content-Type: application/json'); echo is_string($dados) ? $dados : json_encode($dados); };
 match ($rota) {
     '/livros' => $json('{"id":12345678901234567890,"titulo":"Iracema \\\\"a\\\\"","vazio":[],"notas":[1.0,2]}'),
-    '/eco' => $json(['metodo' => $_SERVER['REQUEST_METHOD'], 'token' => getallheaders()['Authorization'] ?? null, 'x' => $_SERVER['HTTP_X_LOJA'] ?? null, 'tipo' => $_SERVER['CONTENT_TYPE'] ?? null, 'corpo' => file_get_contents('php://input'), 'post' => $_POST, 'get' => $_GET]),
+    '/eco' => $json(['metodo' => $_SERVER['REQUEST_METHOD'], 'token' => getallheaders()['Authorization'] ?? null, 'x' => $_SERVER['HTTP_X_LOJA'] ?? null, 'tipo' => $_SERVER['CONTENT_TYPE'] ?? null, 'corpo' => file_get_contents('php://input'), 'post' => $_POST, 'get' => $_GET, 'arquivos' => array_map(fn ($f) => [$f['name'], file_get_contents($f['tmp_name'])], $_FILES)]),
     '/entrar' => (function () use ($json) { session_start(); $_SESSION['quem'] = 'ana'; $json(['ok' => true]); })(),
     '/quem' => (function () use ($json) { session_start(); $json(['quem' => $_SESSION['quem'] ?? 'ninguem']); })(),
     '/velho' => header('Location: /livros', true, 302),
@@ -51,7 +51,7 @@ async function testar(tela) {
     };
     const foto = async (nome) => process.env.PHPTYPES_FOTOS && (await pausa(400), fs.writeFileSync(path.join(process.env.PHPTYPES_FOTOS, `${nome}.png`), (await tela.capturePage()).toPNG()));
     const por = (id, valor) => js(`{ const c = $(${JSON.stringify(id)}); c.value = ${JSON.stringify(valor)}; c.dispatchEvent(new Event('input')); }`);
-    const par = (id, linha, nome, valor) => js(`{ const l = $('${id}').children[${linha}]; [['${nome}', 0], ['${valor}', 1]].forEach(([v, i]) => { l.children[i].value = v; l.children[i].dispatchEvent(new Event('input')); }); }`);
+    const par = (id, linha, nome, valor) => js(`{ const l = $('${id}').querySelectorAll(':scope > .par')[${linha}]; [['${nome}', 0], ['${valor}', 1]].forEach(([v, i]) => { l.children[i].value = v; l.children[i].dispatchEvent(new Event('input')); }); }`);
     /** Envia e devolve o que a tela mostra. */
     const enviar = async (endereco, metodo) => {
         metodo && await por('rota-metodo', metodo);
@@ -104,10 +104,10 @@ async function testar(tela) {
     await por('rota-nome', 'Criar livro');
     await por('rota-token', 'segredo-123');
     await par('rota-cabecalhos', 0, 'X-Loja', 'centro');
-    await por('rota-tipo', 'json');
+    await por('rota-tipo', 'texto');
     await js("editorDoCorpo.setValue('{\"titulo\": \"Ação\"}')");
     r = JSON.parse((await enviar('/eco?pagina=2', 'POST')).texto);
-    assert.deepStrictEqual(r, { metodo: 'POST', token: 'Bearer segredo-123', x: 'centro', tipo: 'application/json', corpo: '{"titulo": "Ação"}', post: [], get: { pagina: '2' } });
+    assert.deepStrictEqual(r, { metodo: 'POST', token: 'Bearer segredo-123', x: 'centro', tipo: 'application/json', corpo: '{"titulo": "Ação"}', post: [], get: { pagina: '2' }, arquivos: [] });
     console.log('ok envia token, cabeçalho e JSON');
     await foto('90-rotas');
     await por('rota-tipo', 'formulario');
@@ -116,7 +116,7 @@ async function testar(tela) {
     console.log('ok envia formulário');
     await par('rota-cabecalhos', 1, 'Nome errado', 'x');
     assert.match((await enviar()).aviso, /Nome errado/);
-    await js("$('rota-cabecalhos').children[1].querySelector('button').click()");
+    await js("$('rota-cabecalhos').querySelectorAll('.par')[1].querySelector('button').click()");
     for (const metodo of ['PUT', 'PATCH', 'DELETE']) {
         assert.strictEqual(JSON.parse((await enviar('/eco', metodo)).texto).metodo, metodo);
     }
@@ -262,6 +262,96 @@ async function testar(tela) {
     await ate('Ctrl+Delete exclui a rota', "![...document.querySelectorAll('#rotas .rota span')].some((s) => s.textContent === '/lenta')");
     await js("[...document.querySelectorAll('.recado button')].find((b) => b.textContent === 'Desfazer').click()");
     await ate('e dá para desfazer', "[...document.querySelectorAll('#rotas .rota span')].some((s) => s.textContent === '/lenta')");
+
+    // Params: a tabela e o endereço andam juntos
+    await js("[...document.querySelectorAll('#rotas .rota > button:first-child')].find((b) => b.title.includes('{{variableX}}')).click()");
+    const params = () => js("[...$('rota-params').querySelectorAll('.par')].map((l) => [...l.querySelectorAll('input')].map((i) => i.value).join('|')).join()");
+    const conta = (parte) => js(`document.querySelector('[data-parte=${parte}] small').textContent`);
+    await por('rota-endereco', '/eco?v={{variableX}}&pagina=2');
+    assert.strictEqual(await params(), 'v|{{variableX}}|,pagina|2|,||');
+    assert.strictEqual(await conta('rota-params'), '2');
+    await js("{ const c = $('rota-params').querySelectorAll('.par')[1].children; c[1].value = '3 & 4'; c[1].dispatchEvent(new Event('input')); c[2].value = 'qual página'; c[2].dispatchEvent(new Event('input')); }");
+    assert.strictEqual(await js("$('rota-endereco').value"), '/eco?v={{variableX}}&pagina=3 %26 4');
+    await pausa(800);
+    assert.strictEqual(await js("rotaEscolhida().params[0].descricao"), 'qual página');
+    await js("mostrarRota()");
+    assert.strictEqual(await params(), 'v|{{variableX}}|,pagina|3 & 4|qual página,||');
+    assert.strictEqual(JSON.parse((await enviar()).texto).get.pagina, '3 & 4');
+    await foto('103-params');
+    assert.strictEqual(await js("document.querySelector('[data-parte=rota-acesso]').firstChild.textContent.trim()"), 'Authorization');
+    await js("document.querySelector('[data-parte=rota-corpo]').click(); $('rota-tipo').querySelector('input[value=texto]').click()");
+    await ate('a opção marcada mostra o JSON e fica na rota', "!$('rota-json').hidden && !$('rota-formato').hidden && $('rota-formato').value === 'json' && rotaEscolhida().tipo === 'texto'");
+    await foto('104-corpo');
+    assert.strictEqual(await js("(() => { const [a, b] = document.querySelectorAll('#rota-lados > section:not([hidden])'); return b.getBoundingClientRect().left >= a.getBoundingClientRect().right; })()"), true, 'pedido e resposta lado a lado');
+
+    // Os outros tipos de corpo
+    const anexo = require('path').join(require('os').tmpdir(), 'phptypes-anexo.txt');
+    require('fs').writeFileSync(anexo, 'conteudo do anexo');
+    const marcar = (tipo) => js(`$('rota-tipo').querySelector('input[value=${tipo}]').click()`);
+    const eco = async () => JSON.parse((await enviar('/eco', 'POST')).texto);
+    await marcar('multipart');
+    await js(`{ const l = $('rota-partes').querySelectorAll('.par')[0]; const i = l.querySelectorAll('input'); i[0].value = 'titulo'; i[0].dispatchEvent(new Event('input')); i[1].value = 'João & Maria'; i[1].dispatchEvent(new Event('input')); }`);
+    await js(`{ const l = $('rota-partes').querySelectorAll('.par')[1]; l.querySelector('input').value = 'capa'; l.querySelector('input').dispatchEvent(new Event('input')); const s = l.querySelector('select'); s.value = 'arquivo'; s.dispatchEvent(new Event('change')); l.parte.valor = ${JSON.stringify(anexo)}; mudouRota({ partes: [...$('rota-partes').querySelectorAll('.par')].map((x) => x.parte).filter((p) => p.nome) }); }`);
+    await js("mostrarRota()");
+    await foto('105-form-data');
+    let veio = await eco();
+    assert.strictEqual(veio.post.titulo, 'João & Maria');
+    assert.deepStrictEqual(veio.arquivos.capa, ['phptypes-anexo.txt', 'conteudo do anexo']);
+    assert.match(veio.tipo, /^multipart\/form-data; boundary=/);
+    await marcar('texto');
+    await js("$('rota-formato').value = 'xml'; $('rota-formato').dispatchEvent(new Event('change')); editorDoCorpo.setValue('<a>á</a>')");
+    veio = await eco();
+    assert.deepStrictEqual([veio.tipo, veio.corpo], ['application/xml', '<a>á</a>']);
+    await marcar('binario');
+    await js(`mudouRota({ arquivo: ${JSON.stringify(anexo)} }); mostrarArquivo()`);
+    veio = await eco();
+    assert.deepStrictEqual([veio.tipo, veio.corpo], ['text/plain', 'conteudo do anexo']);
+    await marcar('graphql');
+    await js("editoresDoGraphql[0].editor.setValue('query { livros }'); editoresDoGraphql[1].editor.setValue('{\"id\": 7}')");
+    await foto('106-graphql');
+    veio = await eco();
+    assert.deepStrictEqual(JSON.parse(veio.corpo), { query: 'query { livros }', variables: { id: 7 } });
+    await js("editoresDoGraphql[1].editor.setValue('{errado')");
+    assert.match((await enviar()).aviso, /precisam ser um JSON/);
+    await pausa(800);
+    const salva = await js("ponte.lerRotas().then((w) => w.flatMap(todasAsPastasDe).flatMap((p) => p.rotas).find((x) => x.id === rotaEscolhida().id))".replace('w.flatMap(todasAsPastasDe).flatMap((p) => p.rotas)', "(function achar(l) { return l.flatMap((p) => [...(p.rotas ?? []), ...achar(p.pastas ?? [])]); })(w)"));
+    assert.deepStrictEqual([salva.partes.length, salva.formato, salva.consulta, salva.arquivo], [2, 'xml', 'query { livros }', anexo]);
+    require('fs').rmSync(anexo);
+    console.log('ok form-data com arquivo, raw, binary e GraphQL chegam ao servidor');
+    await por('rota-metodo', 'GET');
+    await por('rota-endereco', '/eco?v={{variableX}}&pagina=3 %26 4');
+    await js("$('rota-tipo').querySelector('input[value=nenhum]').click(); document.querySelector('[data-parte=rota-params]').click()");
+    await js("$('rota-params').querySelectorAll('.par')[1].querySelector('button').click()");
+    assert.strictEqual(await js("$('rota-endereco').value"), '/eco?v={{variableX}}');
+    console.log('ok a tabela de Params escreve no endereço, e o contrário');
+
+    // O código da rota
+    const codigo = async (linguagem) => {
+        await js(`$('codigo-linguagem').value = '${linguagem}'; escreverCodigo()`);
+        return js('editorDoCodigo.getValue()');
+    };
+    await js("$('rota-codigo').click()");
+    await ate('o código abre no lugar da resposta', "!$('codigo-lado').hidden && $('codigo-lado').nextElementSibling.hidden && editorDoCodigo?.getValue().startsWith('curl --location')");
+    await por('rota-metodo', 'POST');
+    await por('rota-endereco', '/eco?v={{variableX}}');
+    await js("$('rota-tipo').querySelector('input[value=texto]').click(); $('rota-formato').value = 'json'; $('rota-formato').dispatchEvent(new Event('change')); editorDoCorpo.setValue(\"{\\\"nome\\\": \\\"d'Ávila\\\"}\")");
+    await ate('o código acompanha o que se muda', "editorDoCodigo.getValue().includes('--request POST') && editorDoCodigo.getValue().includes('--data-raw')");
+    const curl = await codigo('curl');
+    assert(curl.includes("/eco?v=eco'") && !curl.includes('{{') && curl.includes("d'\\''Ávila"), curl);
+    assert(curl.includes("--header 'Content-Type: application/json'"), curl);
+    await foto('107-codigo');
+    const Assincrona = Object.getPrototypeOf(async () => {}).constructor;
+    const saiu = [];
+    await new Assincrona('console', await codigo('javascript'))({ log: (x) => saiu.push(x) });
+    assert.strictEqual(JSON.parse(saiu[0]).corpo, `{"nome": "d'Ávila"}`, 'o JavaScript gerado faz o pedido');
+    const php = await codigo('php');
+    assert(php.startsWith('<?php') && php.includes("CURLOPT_CUSTOMREQUEST => 'POST'") && php.includes("d\\'Ávila"), php);
+    await js("$('codigo-linguagem').value = 'curl'; $('codigo-fechar').click()");
+    assert.strictEqual(await js("$('codigo-lado').hidden && !$('codigo-lado').nextElementSibling.hidden"), true);
+    await js("editorDoCorpo.setValue(''); $('rota-tipo').querySelector('input[value=nenhum]').click()");
+    await por('rota-metodo', 'GET');
+    await por('rota-endereco', '/eco?v={{variableX}}');
+    console.log('ok mostra o código em cURL, JavaScript e PHP');
 
     // Ambientes
     await ate('a caixa dos ambientes', "!$('ambientes').hidden && $('ambientes').offsetHeight === 152 && $('ambientes').innerText.includes('Nenhum ambiente')");

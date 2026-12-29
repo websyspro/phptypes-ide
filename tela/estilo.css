@@ -624,7 +624,6 @@ kbd { font: inherit; }
 #rota-ver-token[aria-pressed="true"] { color: var(--verde); }
 #resposta-cabecalhos p { margin-bottom: 5px; font: 12px/1.5 "Cascadia Code", Consolas, monospace; }
 #resposta-cabecalhos b { color: var(--texto); font-weight: 600; }
-@container (max-width: 640px) { #rota-lados { grid-template: repeat(2, minmax(0, 1fr)) / minmax(0, 1fr); } }
 
 #bancos-vazio { margin: 0 14px; color: var(--fraco); }
 #bancos-vazio p { margin: 0 0 12px; }
@@ -767,3 +766,45 @@ select { appearance: none; padding-right: 32px !important; background-image: url
 #rota-pagina #rota-caminho { display: flex; flex: none; align-items: center; gap: 4px; overflow: hidden; font-size: 12px; white-space: nowrap; }
 #rota-caminho .desenho { flex: none; width: 10px; height: 10px; }
 #rota-caminho span:last-child { color: var(--texto); }
+/* As abas do pedido, como no Postman: tabelas de Chave, Valor e Descrição */
+.partes small { color: var(--fraco); font-variant-numeric: tabular-nums; }
+.partes .com-ponto::after { content: ""; display: inline-block; width: 6px; height: 6px; margin-left: 2px; border-radius: 50%; background: var(--verde); }
+.tabela > :is(.cabeca, .par) { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; margin: 0; border: 1px solid var(--linha); border-top: 0; }
+.tabela > .cabeca { border-top: 1px solid var(--linha); color: var(--fraco); font-weight: 600; }
+.tabela > .cabeca span { padding: 5px 10px; }
+.tabela > .cabeca span + span, .tabela > .par input + input { border-left: 1px solid var(--linha); }
+#rota-pagina .tabela > .par input { min-width: 0; height: 30px; background: none; border-width: 0 0 0 0; border-radius: 0; }
+#rota-pagina .tabela > .par input + input { border-left-width: 1px; }
+.tabela > .par .icone { position: absolute; top: 3px; right: 4px; width: 24px; height: 24px; background: var(--fundo); }
+.tabela > .par:last-child .icone { visibility: hidden; }
+#rota-tipo { display: flex; flex: none; flex-wrap: wrap; gap: 4px 18px; }
+#rota-tipo label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+#rota-pagina #rota-tipo input { width: 14px; height: 14px; padding: 0; margin: 0; accent-color: var(--verde); }
+#rota-tipo { align-items: center; }
+#rota-tipo i { width: 1px; height: 18px; margin: 0 -6px; background: var(--contorno); }
+#rota-tipo i:has(+ [hidden]) { display: none; }
+#rota-formato { flex: none; height: 26px; margin: -4px 0; }
+@container (max-width: 640px) { #rota-lados { grid-template: repeat(2, minmax(0, 1fr)) / minmax(0, 1fr); } }
+#rota-partes { flex: 1; min-height: 0; overflow: auto; }
+.tabela > .par select, .tabela > .par .valor { min-width: 0; height: 30px; }
+.tabela > .par select { background-color: transparent; border-width: 0 0 0 1px; border-radius: 0; }
+.tabela > .par .valor { display: flex; border-left: 1px solid var(--linha); }
+.tabela > .par .valor input { flex: 1; border-left-width: 0; }
+#rota-pagina .tabela > .par .valor input { border-left-width: 0; }
+.tabela > .par .valor button { flex: 1; min-width: 0; padding: 0 30px 0 10px; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; color: var(--verde); }
+#rota-arquivo { display: flex; align-items: center; gap: 10px; }
+#rota-arquivo button { flex: none; height: 30px; padding: 0 12px; border: 1px solid var(--contorno); border-radius: 6px; }
+#rota-arquivo span { min-width: 0; color: var(--fraco); overflow-wrap: anywhere; }
+#rota-graphql { display: grid; flex: 1; grid-template-rows: minmax(0, 3fr) minmax(0, 2fr); gap: 10px; min-height: 0; }
+#rota-graphql > div { display: flex; flex-direction: column; gap: 4px; min-height: 0; }
+#rota-graphql small { color: var(--fraco); }
+#rota-consulta, #rota-consulta-variaveis { flex: 1; min-height: 0; overflow: hidden; border: 1px solid var(--linha); border-radius: 6px; }
+:is(#rota-formato, #rota-partes, #rota-arquivo, #rota-graphql)[hidden] { display: none; }
+#rota-codigo { flex: none; width: 32px; height: 32px; border: 1px solid var(--contorno); border-radius: 6px; }
+#rota-codigo[aria-pressed="true"] { color: var(--verde); border-color: var(--verde); }
+#rota-lados > section[hidden] { display: none; }
+#codigo-lado .partes { gap: 6px; height: 33px; }
+#codigo-linguagem { height: 26px; }
+#codigo-copiar { margin-left: auto; }
+#codigo-lado > div:last-child { display: flex; flex-direction: column; overflow: hidden; }
+#codigo-texto { flex: 1; min-height: 0; overflow: hidden; border: 1px solid var(--linha); border-radius: 6px; }

@@ -7,7 +7,7 @@ const ACOES = [
     'versaoDoNode', 'phps', 'usarPhp', 'adicionarPhp', 'phpsParaBaixar', 'baixarPhp', 'cancelarPhp', 'opcoesDoNovo', 'escolherOnde', 'criarProjeto', 'temTipos', 'lerProjeto', 'gravarProjeto', 'pacotes', 'situacaoDoPacote', 'publicarPacote', 'lerSite', 'gerarChaves', 'salvarSite', 'publicarSite', 'copiarDoSite', 'novidadesDosPacotes',
     'lerConexoes', 'guardarPastaDeConexoes', 'guardarConexao', 'moverConexao', 'excluirConexao', 'testarConexao', 'escolherSqlite', 'conexoesDoDocker', 'desconectarBanco',
     'basesDaConexao', 'tabelasDaBase', 'colunasDaTabela', 'indicesDaTabela', 'estrangeirasDaTabela', 'gatilhosDaTabela', 'scriptDaTabela', 'rotinasDaBase', 'parametrosDaRotina', 'scriptDaRotina', 'linhasDaTabela', 'lerSql', 'guardarSql', 'rodarSql', 'cancelarSql',
-    'lerRotas', 'guardarRotas', 'enviarRota', 'cancelarRota', 'esquecerCookiesDasRotas',
+    'lerRotas', 'guardarRotas', 'enviarRota', 'codigoDaRota', 'escolherArquivoDoCorpo', 'cancelarRota', 'esquecerCookiesDasRotas',
     'estadoDoDocker', 'adicionarAoDocker', 'iniciarNoDocker', 'pararNoDocker', 'tirarDoDocker', 'copiarSenhaDoDocker', 'abrirPaginaDoDocker', 'abrirDockerDesktop',
     'listarContainers', 'mudarContainer', 'excluirContainer', 'excluirDoDocker', 'escolherParaContainer', 'conteudoDoContainer', 'cancelarEnvio', 'enviarAoContainer', 'paginaDoDocker', 'instalarDocker', 'criarContainer', 'portaLivre', 'pesquisarImagens', 'baixarImagem', 'cancelarImagem', 'imagensFavoritas', 'favoritarImagem', 'abrirExec', 'escreverNoExec', 'redimensionarExec', 'fecharExec', 'logsDoContainer', 'statsDoContainer',
     'estadoDoGit', 'compararNoGit', 'fazerCommit', 'enviarAoGit', 'desfazerNoGit', 'contaDoGit', 'contasDoGit', 'usarContaDoGit', 'entrarNoGitHub',
