@@ -1,5 +1,5 @@
 'use strict';
-/* global ponte, $, criar, tentar, icone, deixarSo, desenharAbas, voltarAoArquivo, containers, consultarContainers, atualizarContainers, desenharContainers, recado */
+/* global ponte, $, criar, tentar, icone, deixarSo, desenharAbas, voltarAoArquivo, containers, consultarContainers, atualizarContainers, desenharContainers, recado, excluirDoDocker, fazendoNoContainer */
 /* exported baixarImagem, abrirImagens, abasDasImagens, desenharImagens, imagensNaFrente, ligarImagens */
 
 // A aba do "+" do Docker: o estado do Docker, as imagens favoritas, a pesquisa e o download.
@@ -39,7 +39,8 @@ function fecharImagens() {
 const abasDasImagens = () => (abaDasImagens
     ? [{ id: 'imagens-pagina', nome: 'Imagens', desenho: 'docker', mostrar: () => mostrarImagens(), fechar: fecharImagens }] : []);
 
-const jaBaixadas = () => new Set((containers?.imagens ?? []).map(({ nome, tag }) => `${nome}:${tag}`));
+/** "nome:versão" => a imagem que está no computador */
+const jaBaixadas = () => new Map((containers?.imagens ?? []).map((i) => [`${i.nome}:${i.tag}`, i]));
 
 function desenharImagens() {
     if (!abaDasImagens) {
@@ -81,7 +82,7 @@ function desenharAchadas(tem = jaBaixadas()) {
 function cartaoDeImagem({ ref, tem, descricao, estrelas, oficial }) {
     const completa = comVersao(ref);
     const favorita = favoritas.includes(completa);
-    const baixada = tem.has(completa);
+    const baixada = tem.get(completa);
     const estrela = criar('button', { type: 'button', className: 'icone estrela', title: favorita ? 'Tirar das favoritas' : 'Guardar nas favoritas',
         onclick: () => tentar(async () => {
             favoritas = await ponte.favoritarImagem(completa, !favorita);
@@ -89,13 +90,18 @@ function cartaoDeImagem({ ref, tem, descricao, estrelas, oficial }) {
         }) }, icone('estrela'));
     estrela.setAttribute('aria-pressed', favorita);
     estrela.setAttribute('aria-label', `${favorita ? 'Tirar' : 'Guardar'} ${completa}`);
-    // quem já está baixada se atualiza pela lista de imagens, ao lado
-    const pe = baixada ? criar('span', { className: 'ja-baixada', textContent: '✓ Baixada' })
-        : criar('button', { type: 'button', className: 'botao baixar', title: `Baixar ${completa}`, disabled: baixandoImagem !== null,
+    let pe;
+    if (baixada) { // para buscar a versão nova, o botão de atualizar fica na lista ao lado
+        const excluindo = fazendoNoContainer.has(baixada.ref);
+        pe = criar('button', { type: 'button', className: 'botao excluir', title: `Excluir ${completa}`, disabled: excluindo || baixada.emUso || baixandoImagem === completa,
+            onclick: () => tentar(() => excluirDoDocker('imagem', baixada.ref, completa)) }, icone('lixeira'), excluindo ? 'Excluindo…' : 'Excluir');
+    } else {
+        pe = criar('button', { type: 'button', className: 'botao baixar', title: `Baixar ${completa}`, disabled: baixandoImagem !== null,
             onclick: () => tentar(() => baixarImagem(completa)) }, icone('baixar'), baixandoImagem === completa ? 'Baixando…' : 'Baixar');
+    }
     const numeros = [oficial && 'Oficial', estrelas !== undefined && `★ ${estrelas.toLocaleString('pt-BR')}`].filter(Boolean).join(' · ');
     const [nome, versao] = completa.split(':');
-    const cartao = criar('div', { className: 'imagem-do-hub', title: completa }, estrela,
+    const cartao = criar('div', { className: 'imagem-do-hub', title: baixada?.emUso ? `${completa}\nUsada por um container. Exclua o container antes.` : completa }, estrela,
         criar('b', { textContent: nome }), criar('small', { textContent: versao }),
         criar('p', { textContent: descricao ?? '', title: descricao ?? '' }), criar('small', { textContent: numeros }), pe);
     cartao.dataset.ref = completa;

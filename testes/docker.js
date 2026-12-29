@@ -220,6 +220,8 @@ async function testar(tela) {
     await ate('abre a página do Docker', () => abertas.at(-1) === 'https://www.docker.com/products/docker-desktop/');
     abertas.length = 0;
     await js("desenharImagens()");
+    const excluirDoCartao = `$('favoritas-lista').querySelector('[data-ref="mysql:8.4"] .excluir')`;
+    await ate('baixada e sem container: oferece Excluir', `${excluirDoCartao}?.disabled === false && ${excluirDoCartao}.textContent === 'Excluir'`);
     await js("$('imagens-termo').value = 'redis:7'; $('imagens-pesquisar').click()");
     await ate('pesquisando mostra o spinner', "!!$('imagens-resultados').querySelector('.spinner')");
     await ate('lista as imagens achadas', "$('imagens-resultados').querySelectorAll('.imagem-do-hub').length === 1 && !!$('imagens-resultados').querySelector('[data-ref=\\'bitnami/redis:7\\']')");
@@ -274,6 +276,9 @@ async function testar(tela) {
         await ate('avisa que atualizou', "$('recados').innerText.includes('Imagem mysql:8.4 atualizada com sucesso.')");
         assert(pedidosDeImagem.at(-1).includes('fromImage=mysql&tag=8.4'), pedidosDeImagem.at(-1));
         await ate('a linha volta ao normal', `!${imagem('mysql:8.4')}.querySelector('.atualizar').disabled`);
+        await js('abrirImagens()');
+        await ate('baixada e em uso: Excluir desativado', `$('favoritas-lista').querySelector('[data-ref="mysql:8.4"] .excluir')?.disabled`);
+        await js('fecharImagens()');
         await ate('lista as imagens e marca a que está em uso', `${imagem('mysql:8.4')}?.classList.contains('running') && ${imagem('redis:7')}?.textContent.includes('7 / 117MB') && !${imagem('redis:7')}.classList.contains('running')`);
         await abrirMenu();
         assert.strictEqual(await liberados(), 'Stop,Pause,Restart,Upload,Logs,Files,Exec,Stats');
@@ -458,6 +463,14 @@ async function testar(tela) {
         await ate('a imagem fica livre sem o container', "!document.querySelector('[data-imagem=\"mysql:8.4\"]').classList.contains('running')");
         await ate('lista volumes e builds', "$('volumes-lista').textContent.includes('loja_mysql') && $('builds-lista').textContent.includes('site')");
         assert(await js(`${lixeira('[data-volume="loja_mysql"]')}.disabled`), 'volume em uso fica');
+        const doCartao = (o) => `$('favoritas-lista').querySelector('[data-ref="redis:7"] ${o}')`;
+        await js('abrirImagens()');
+        await ate('o card baixado oferece Excluir', `${doCartao('.excluir')}?.disabled === false`);
+        await foto('63-cards');
+        resposta = 1;
+        await js(`${doCartao('.excluir')}.click()`);
+        await ate('o Excluir do card pergunta antes', () => perguntas.at(-1) === 'Excluir a imagem redis:7?');
+        await ate('cancelar não exclui', 'fazendoNoContainer.size === 0');
         for (const [seletor, pergunta, restam] of [
             ['[data-imagem="redis:7"]', 'Excluir a imagem redis:7?', () => imagens.length === 1],
             ['[data-volume="dddddddddddd"]', 'Excluir o volume dddddddddddd?', () => volumes.length === 1],
@@ -473,6 +486,8 @@ async function testar(tela) {
             await ate(`exclui ${seletor}`, () => restam());
             await ate('some da lista', `!document.querySelector('${seletor}')`);
         }
+        await ate('excluída, o card volta a oferecer Baixar', `!${doCartao('.excluir')} && !!${doCartao('.baixar')}`);
+        await js('fecharImagens()');
         await abrirNaBarra('cache');
         await ate('mostra o cache', "$('cache-lista').innerText.replace(/\\s+/g, ' ').trim() === '3.5GB 2 itens'");
         await foto('78-listas');
