@@ -93,11 +93,31 @@ function mostrarFicha(mostrar) {
         ficha.novo || usarProjeto(projetos.get(ficha.pasta));
     }
     $('ficha').hidden = !mostrar;
-    const semNada = projeto === null && ficha === null;
+    mostrarAreaDeTrabalho();
+    desenharAbas();
+}
+
+let soFerramentas = false; // o Docker, as rotas e os bancos, abertos sem uma pasta
+
+/** A tela inicial, ou a área de trabalho com o que há para mostrar. */
+function mostrarAreaDeTrabalho() {
+    const semNada = projeto === null && ficha === null && !soFerramentas;
     $('inicio').hidden = !semNada;
     $('trabalho').hidden = semNada;
     $('trabalho').classList.toggle('sem-projeto', projeto === null);
-    desenharAbas();
+    $('trabalho').classList.toggle('so-ferramentas', projeto === null && ficha === null && soFerramentas);
+}
+
+/** Um card da tela inicial. */
+function abrirFerramentaSemProjeto(qual) {
+    soFerramentas = true;
+    mostrarAreaDeTrabalho();
+    ({ docker: abrirDocker, rotas: abrirRotas, bancos: abrirBancos })[qual]();
+}
+
+function voltarAoInicio() {
+    soFerramentas = false;
+    mostrarAreaDeTrabalho();
 }
 
 /** @returns {Promise<boolean>} false se a pessoa quis continuar nela */
@@ -270,6 +290,10 @@ function mostrarEtapa({ texto }) {
 
 function ligarNovo() {
     $('novo-inicio').onclick = () => tentar(abrirNovo);
+    for (const card of document.querySelectorAll('[data-abrir-ferramenta]')) {
+        card.onclick = () => abrirFerramentaSemProjeto(card.dataset.abrirFerramenta);
+    }
+    $('ir-ao-inicio').onclick = voltarAoInicio;
     $('ficha-escolher').onclick = () => tentar(async () => {
         campoDe('onde').value = await ponte.escolherOnde(campoDe('onde').value) ?? campoDe('onde').value;
         completarFicha();

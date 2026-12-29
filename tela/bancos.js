@@ -23,7 +23,7 @@ const conexaoDe = (id) => conexoes.find((c) => c.id === id);
 const chaveDoNo = (...partes) => JSON.stringify(partes);
 
 function abrirBancos() {
-    if (projeto === null) {
+    if (projeto === null && !soFerramentas) {
         return;
     }
     mostrarFerramenta('bancos');
@@ -443,6 +443,9 @@ function fecharFichaDaConexao() {
 
 /** Os bancos que a ferramenta Docker pôs neste projeto. */
 async function trazerDoDocker() {
+    if (projeto === null) {
+        return recado('Abra a pasta do projeto para trazer os bancos do Docker dele.');
+    }
     const quantas = await ponte.conexoesDoDocker(projeto.pasta);
     await carregarConexoes();
     recado(quantas === 0 ? 'Não achei um banco novo no Docker deste projeto.' : quantas === 1 ? 'O banco do Docker entrou na lista.' : `${quantas} bancos do Docker entraram na lista.`);

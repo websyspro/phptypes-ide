@@ -16,7 +16,7 @@ let esperaDoDocker;
 const dockerNaFrente = () => !$('docker-pagina').hidden;
 
 function abrirDocker() {
-    if (projeto === null) {
+    if (projeto === null && !soFerramentas) {
         return;
     }
     mostrarFerramenta('docker');

@@ -341,7 +341,8 @@ const acoes = {
     inicio: () => {
         // O próprio Electron recebe a pasta da IDE como argumento; ela não é o projeto.
         const abrir = process.argv.slice(1).findLast((a) => path.isAbsolute(a) && path.resolve(a) !== RAIZ && ehPasta(a));
-        return { recentes: preferencias.recentes.filter(ehPasta), abrir: abrir ? [abrir] : preferencias.abertas.filter(ehPasta) };
+        // Só abre sozinho o que foi pedido ao iniciar; sem isso, a pessoa escolhe na tela inicial.
+        return { recentes: preferencias.recentes.filter(ehPasta), abrir: abrir ? [abrir] : [] };
     },
     /** Fecha os que estão na janela e abre este. @returns {Promise<?{ pasta: string, nome: string }>} null se a pessoa desistiu */
     abrirPasta: async (pasta) => {

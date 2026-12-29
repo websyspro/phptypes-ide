@@ -59,7 +59,9 @@ const mudar = (de, para) => js(`(async () => { const a = abertos.get(ativo); a.m
 const raizes = "[...document.querySelectorAll('.raiz span')].map((s) => s.textContent).join()";
 
 async function testar() {
-    await espera('voltam os projetos da última vez', `${raizes} === 'site,api' && projeto.nome === 'site'`);
+    await espera('abre na tela inicial, sem reabrir nada', "!!editor && !$('inicio').hidden && projeto === null");
+    await js(`abrirPasta(${caminho('site')}).then(() => adicionarPasta(${caminho('api')})).then(() => usarProjeto(projetos.get(${caminho('site')})))`);
+    await espera('os dois projetos na janela', `${raizes} === 'site,api' && projeto.nome === 'site'`);
     assert.strictEqual(await pagina('site'), null, 'o servidor ligou sozinho');
 
     // Sem trocar de projeto antes: o botão tem que falar com o que está na tela, e não com o último que abriu.

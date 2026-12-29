@@ -23,6 +23,11 @@ async function abrirPasta(pasta) {
     if (!novo) {
         return;
     }
+    if (projeto === null) {
+        ferramenta = 'arquivos'; // veio do início ou das ferramentas: a pasta abre no explorador
+        desenharFerramentas();
+    }
+    soFerramentas = false;
     [...abertos.keys()].forEach(descartar);
     projetos.clear();
     expandidas.clear();
@@ -110,14 +115,10 @@ async function desenharRecentes() {
     return abrir;
 }
 
-/** Abre os projetos da última vez, com os servidores parados. */
+/** Fica na tela inicial: só abre o que foi pedido ao iniciar a IDE. */
 async function comecar() {
-    const [primeiro, ...outros] = await desenharRecentes();
-    if (primeiro) {
-        await tentar(() => abrirPasta(primeiro));
-    }
-    for (const pasta of outros) {
-        await tentar(() => adicionarPasta(pasta));
+    for (const pasta of await desenharRecentes()) {
+        await tentar(() => abrirPasta(pasta));
     }
 }
 

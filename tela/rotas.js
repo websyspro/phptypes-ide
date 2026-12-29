@@ -52,7 +52,7 @@ const workspaceAtual = () => (workspaces ?? []).find((w) => w.id === localStorag
 const nomeDaRota = ({ nome, endereco }) => nome || endereco || 'Rota nova';
 
 function abrirRotas() {
-    if (projeto === null) {
+    if (projeto === null && !soFerramentas) {
         return;
     }
     mostrarFerramenta('rotas');
@@ -89,7 +89,7 @@ function fecharRotas() {
 
 /** O projeto da janela mudou. As rotas são as mesmas em todos. */
 function atualizarRotas() {
-    if (projeto === null) {
+    if (projeto === null && !soFerramentas) {
         abaDosWorkspaces && fecharWorkspaces();
         abaDasRotas && fecharRotas();
         return;

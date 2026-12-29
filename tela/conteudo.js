@@ -14,7 +14,7 @@ let avisoDaTroca = null; // só o último fica na tela
 // ---------- Barra de ferramentas ----------
 
 function desenharFerramentas() {
-    for (const botao of $('ferramentas').children) {
+    for (const botao of $('ferramentas').querySelectorAll('[data-ferramenta]')) {
         const { ferramenta: qual } = botao.dataset;
         botao.setAttribute('aria-pressed', qual === ferramenta && !medidas.semLateral);
         $(qual).hidden = qual !== ferramenta;
@@ -254,7 +254,7 @@ async function desfazerTroca(mudancas) {
 }
 
 function ligarConteudo() {
-    for (const botao of $('ferramentas').children) {
+    for (const botao of $('ferramentas').querySelectorAll('[data-ferramenta]')) {
         botao.onclick = () => apertarFerramenta(botao.dataset.ferramenta);
     }
     for (const id of ['conteudo-maiusculas', 'conteudo-palavra']) {

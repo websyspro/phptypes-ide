@@ -45,12 +45,21 @@
       <button id="novo-inicio" class="cartao"><span data-icone="mais"></span><b>Novo projeto</b><small>PHP Types ou PHP Padrão</small></button>
       <button id="abrir-inicio" class="cartao"><span data-icone="pastaAberta"></span><b>Abrir pasta</b><small>Um projeto que já existe</small></button>
     </div>
+    <section id="atalhos-das-ferramentas">
+      <h2>Ferramentas</h2>
+      <div>
+        <button class="cartao" data-abrir-ferramenta="docker"><span data-icone="docker"></span><b>Docker</b><small>Containers e imagens</small></button>
+        <button class="cartao" data-abrir-ferramenta="rotas"><span data-icone="rotas"></span><b>Rotas</b><small>Testar APIs</small></button>
+        <button class="cartao" data-abrir-ferramenta="bancos"><span data-icone="banco"></span><b>Banco de dados</b><small>Conexões e consultas</small></button>
+      </div>
+    </section>
     <section id="recentes" hidden><h2>Recentes</h2><ul></ul></section>
   </div>
 </main>
 
 <main id="trabalho" hidden>
   <nav id="ferramentas" aria-label="Ferramentas">
+    <button id="ir-ao-inicio" title="Tela inicial" aria-label="Tela inicial"><span data-icone="inicio"></span></button>
     <button data-ferramenta="arquivos" title="Arquivos (Ctrl+Shift+E)" aria-label="Arquivos" aria-pressed="true"><span data-icone="arquivos"></span></button>
     <button data-ferramenta="conteudo" title="Pesquisar nos arquivos (Ctrl+Shift+F)" aria-label="Pesquisar nos arquivos" aria-pressed="false"><span data-icone="lupa"></span></button>
     <button data-ferramenta="git" title="Git (Ctrl+Shift+G)" aria-label="Git" aria-pressed="false"><span data-icone="git"></span></button>
