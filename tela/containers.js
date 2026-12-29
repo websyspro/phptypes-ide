@@ -79,7 +79,8 @@ function voltarAoSelecionado() {
 function desenharContainers() {
     const { erro, instalado, ligado, containers: lista, imagens, volumes, builds, cache } = containers;
     $('docker-listas').classList.remove('carregando'); // o spinner é só até a primeira resposta
-    $('containers-recado').textContent = erro ?? (instalado === false ? 'O Docker não está instalado nesta máquina. Baixe o Docker Desktop em docker.com e abra a IDE de novo.' : '');
+    $('containers-recado').textContent = erro ?? (instalado === false ? 'O Docker não está instalado nesta máquina. Depois de instalar, abra a IDE de novo.' : '');
+    $('containers-instalar').hidden = instalado !== false;
     $('containers-vazio').hidden = !ligado || lista.length > 0;
     $('docker-ligado').hidden = !instalado;
     $('docker-ligado').querySelector('span').textContent = ligado ? 'Docker ligado' : 'Docker desligado';
@@ -579,6 +580,7 @@ const abasDosContainers = () => [
 function ligarContainers() {
     // um clique em um canto vazio da ferramenta não perde a seleção
     $('docker').addEventListener('click', (e) => e.target.closest('button, input, .container') || voltarAoSelecionado());
+    $('containers-instalar').onclick = () => tentar(() => ponte.paginaDoDocker());
     $('files-fechar').onclick = fecharFiles;
     $('files-atualizar').onclick = () => tentar(listarFiles);
     ponte.ao('envio', ({ id, parte }) => envio?.enviando && envio.id === id && mostrarAndamentoDoEnvio(parte));

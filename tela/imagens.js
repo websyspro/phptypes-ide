@@ -15,6 +15,10 @@ const imagensNaFrente = () => !$('imagens-pagina').hidden;
 const comVersao = (ref) => (ref.includes(':') ? ref : `${ref}:latest`);
 
 async function abrirImagens() {
+    containers === null && await consultarContainers();
+    if (containers?.instalado === false) { // sem o Docker não há imagem para mostrar; o botão de baixar fica na lateral
+        return recado('Para ver as imagens, baixe e instale o Docker. Depois, abra a IDE de novo.');
+    }
     abaDasImagens = true;
     mostrarImagens();
     favoritas = await ponte.imagensFavoritas();
@@ -51,7 +55,6 @@ function desenharImagens() {
     $('imagens-estado').textContent = containers === null ? 'Verificando o Docker…'
         : erro ?? (instalado === false ? 'O Docker não está instalado nesta máquina. Depois de instalar, abra a IDE de novo.'
             : pronto ? '' : 'O Docker está instalado, mas desligado.');
-    $('imagens-instalar').hidden = instalado !== false;
     $('imagens-ligar').hidden = instalado !== true || pronto;
     $('imagens-pronto').hidden = !pronto;
     const tem = jaBaixadas();
@@ -169,7 +172,6 @@ function ligarImagens() {
         e.preventDefault();
         tentar(pesquisarImagens);
     };
-    $('imagens-instalar').onclick = () => tentar(() => ponte.paginaDoDocker());
     $('imagens-ligar').onclick = () => $('docker-abrir').click();
     $('imagens-cancelar').onclick = () => tentar(() => ponte.cancelarImagem());
     ponte.ao('imagem', ({ ref, parte }) => andarImagem(ref, parte));

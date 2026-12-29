@@ -227,12 +227,18 @@ async function testar(tela) {
     await js("$('docker-adicionar').click()");
     await ate('mostra as favoritas', "$('favoritas-lista').querySelectorAll('.imagem-do-hub').length === 5 && !$('imagens-pronto').hidden");
     await pausa(1500);
-    await js("const antes = containers; containers = { ...antes, instalado: false, ligado: false }; desenharImagens(); containers = antes;");
-    await ate('sem o Docker, oferece baixar', "!$('imagens-instalar').hidden && $('imagens-pronto').hidden");
-    await foto('65-sem-docker');
-    await js("$('imagens-instalar').click()");
-    await ate('abre a página do Docker', () => abertas.at(-1) === 'https://www.docker.com/products/docker-desktop/');
+    await js("const antes2 = containers; containers = { ...antes2, instalado: false, ligado: false, erro: undefined }; desenharContainers(); containers = antes2;");
+    await ate('sem o Docker, o botão também fica na lateral', "!$('containers-instalar').hidden");
+    await foto('60-lateral-sem-docker');
+    await js("$('containers-instalar').click()");
+    await ate('o botão da lateral abre a página', () => abertas.at(-1) === 'https://www.docker.com/products/docker-desktop/');
     abertas.length = 0;
+    await js('desenharContainers()');
+    // sem o Docker, o "+" só avisa
+    await js("fecharImagens(); containers = { ...containers, instalado: false }; $('docker-adicionar').click()");
+    await ate('sem o Docker, o + só avisa', "$('imagens-pagina').hidden && $('recados').innerText.includes('baixe e instale o Docker')");
+    await js('consultarContainers().then(() => abrirImagens())');
+    await ate('com o Docker, a aba volta', "!$('imagens-pagina').hidden && !$('imagens-pronto').hidden");
     await js("desenharImagens()");
     const excluirDoCartao = `$('favoritas-lista').querySelector('[data-ref="mysql:8.4"] .excluir')`;
     await ate('baixada e sem container: oferece Excluir', `${excluirDoCartao}?.disabled === false && ${excluirDoCartao}.textContent === 'Excluir'`);

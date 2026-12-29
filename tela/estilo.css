@@ -679,3 +679,5 @@ kbd { font: inherit; }
 #confirmacao .botao { flex: 1; justify-content: center; height: 32px; border: 1px solid var(--linha); }
 #confirmacao .perigo { color: #2a0d0e; background: var(--vermelho); border-color: var(--vermelho); font-weight: 600; }
 #confirmacao .perigo:hover { background: #f49496; }
+#containers-instalar { flex: none; justify-content: center; margin: 0 12px 12px; }
+#containers-instalar[hidden] { display: none; }
