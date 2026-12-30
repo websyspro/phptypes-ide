@@ -19,10 +19,22 @@ function desenharFerramentas() {
         botao.setAttribute('aria-pressed', qual === ferramenta && !medidas.semLateral);
         $(qual).hidden = qual !== ferramenta;
     }
+    // Composer, versão do PHP e ▶ são de quem mexe com o código
+    $('barra').classList.toggle('fora-do-codigo', !['arquivos', 'conteudo', 'git'].includes(ferramenta));
+    acertarPainelDaFerramenta();
+}
+
+// nestas, Problemas e Saída só tomam lugar; aparecem se alguma coisa os pedir
+const SEM_PAINEL = ['bancos', 'rotas', 'docker'];
+let painelPedido = false;
+
+function acertarPainelDaFerramenta() {
+    $('trabalho').classList.toggle('sem-painel', SEM_PAINEL.includes(ferramenta) && !painelPedido);
 }
 
 function mostrarFerramenta(qual) {
     ferramenta = qual;
+    painelPedido = false;
     esconderLateral(false);
     desenharFerramentas();
 }

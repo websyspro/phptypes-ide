@@ -40,9 +40,7 @@ const ORIGENS = {
     '/xterm/': path.join(RAIZ, 'node_modules', '@xterm'),
     '/': path.join(RAIZ, 'tela'),
 };
-const FUNDO = '#15171c';
-/** Os botões de minimizar, maximizar e fechar são do Windows e ficam por cima da página. */
-const BOTOES = { color: '#1b1e25', symbolColor: '#c9ced8', height: 43 };
+const FUNDO = '#1f1f1f';
 
 if (process.env.PHPTYPES_DADOS) {
     app.setPath('userData', process.env.PHPTYPES_DADOS); // os testes não mexem nas preferências reais
@@ -139,9 +137,9 @@ function criarJanela() {
         minWidth: 720,
         minHeight: 480,
         backgroundColor: FUNDO,
+        roundedCorners: false, // cantos retos no Windows 11: maximizada ou não
         title: 'PHPTypes',
-        titleBarStyle: 'hidden',
-        titleBarOverlay: BOTOES,
+        titleBarStyle: 'hidden', // os botões da janela são nossos, na barra da IDE: assim o que abre por cima cobre tudo
         webPreferences: { preload: path.join(__dirname, 'preload.js'), sandbox: true, contextIsolation: true, webviewTag: true },
     });
     protegerNavegador(janela, (tecla) => avisar('tecla', tecla));
@@ -163,6 +161,8 @@ function criarJanela() {
             }
         });
     }
+    janela.on('maximize', () => avisar('maximizada', true));
+    janela.on('unmaximize', () => avisar('maximizada', false));
     janela.on('close', (evento) => {
         if (!podeFechar) {
             evento.preventDefault();
@@ -338,22 +338,48 @@ function doProjeto(pasta = atual) {
 const donoDe = (caminho) => [...projetos.values()].find((p) => p.tem(caminho)) ?? doProjeto();
 const donoDoEndereco = (uri) => donoDe(fileURLToPath(uri));
 
-/** @returns {Promise<?string>} onde ficou, ou null se a pessoa desistiu */
-async function salvarPlanilha(resultado, formato, nome) {
+/** Grava na pasta temporária do sistema, uma por exportação, e abre no programa da pessoa. @returns {Promise<string>} onde ficou */
+async function salvarPlanilha(resultado, formato, nome, opcoes) {
     const excel = formato === 'xlsx';
-    const { canceled, filePath } = await dialog.showSaveDialog(janela, {
-        title: excel ? 'Exportar para Excel' : 'Exportar para CSV',
-        defaultPath: `${String(nome).replace(/[\\/:*?"<>|\x00-\x1F]+/g, ' ').trim().slice(0, 80) || 'resultado'}.${excel ? 'xlsx' : 'csv'}`,
-        filters: [excel ? { name: 'Excel', extensions: ['xlsx'] } : { name: 'CSV', extensions: ['csv'] }],
-    });
-    if (canceled) {
-        return null;
+    return salvarEAbrir(nome, excel ? 'xlsx' : 'csv', excel ? planilha.xlsx(resultado) : planilha.csv(resultado, opcoes));
+}
+
+async function salvarEAbrir(nome, extensao, dados) {
+    const limpo = String(nome).replace(/[\\/:*?"<>|\x00-\x1F]+/g, ' ').trim().slice(0, 80) || 'resultado';
+    // pasta nova a cada vez: o arquivo anterior pode estar aberto no Excel, que o trava
+    const pasta = await fs.promises.mkdtemp(path.join(app.getPath('temp'), 'phptypes-exportar-'));
+    const onde = path.join(pasta, `${limpo}.${extensao}`);
+    await fs.promises.writeFile(onde, dados);
+    // 1 segundo antes de abrir: dá para ver o "Exportando…", que passava rápido demais
+    await new Promise((seguir) => setTimeout(seguir, 1000));
+    const falha = await shell.openPath(onde);
+    if (falha) {
+        throw new Error(`O arquivo está em ${onde}, mas não abriu: ${falha}`);
     }
-    await fs.promises.writeFile(filePath, excel ? planilha.xlsx(resultado) : planilha.csv(resultado));
-    return filePath;
+    return onde;
+}
+
+/** O SVG do diagrama numa página só, do tamanho dele. A janela fica escondida e não roda script. */
+async function diagramaEmPdf(svg) {
+    const [, largura, altura] = /^<svg[^>]*? width="(\d+)" height="(\d+)"/.exec(svg) ?? [];
+    const pasta = await fs.promises.mkdtemp(path.join(app.getPath('temp'), 'phptypes-diagrama-'));
+    const pagina = path.join(pasta, 'diagrama.html');
+    await fs.promises.writeFile(pagina, `<!doctype html><meta charset="utf-8"><style>@page { size: ${largura}px ${altura}px; margin: 0 } body { margin: 0 } svg { display: block }</style>${svg}`);
+    const escondida = new BrowserWindow({ show: false, webPreferences: { javascript: false, sandbox: true } });
+    try {
+        await escondida.loadFile(pagina);
+        return await escondida.webContents.printToPDF({ printBackground: true, preferCSSPageSize: true });
+    } finally {
+        escondida.destroy();
+        await fs.promises.rm(pasta, { recursive: true, force: true });
+    }
 }
 
 const acoes = {
+    minimizarJanela: () => janela.minimize(),
+    maximizarJanela: () => (janela.isMaximized() ? janela.unmaximize() : janela.maximize()),
+    fecharJanela: () => janela.close(), // como o X do sistema: pergunta antes, se houver o que salvar
+    janelaMaximizada: () => janela.isMaximized(),
     inicio: () => {
         // O próprio Electron recebe a pasta da IDE como argumento; ela não é o projeto.
         const abrir = process.argv.slice(1).findLast((a) => path.isAbsolute(a) && path.resolve(a) !== RAIZ && ehPasta(a));
@@ -789,7 +815,7 @@ const acoes = {
     referenciasDaTabela: (id, base, tabela) => bancos.referencias(id, base, tabela),
     gatilhosDaTabela: (id, base, tabela) => bancos.gatilhos(id, base, tabela),
     scriptDaTabela: (id, base, tabela, qual) => {
-        if (!['select', 'insert', 'update', 'delete', 'create'].includes(qual)) {
+        if (!['select', 'insert', 'update', 'delete', 'merge', 'create'].includes(qual)) {
             throw new Error('Script desconhecido.');
         }
         return bancos.script(id, base, tabela, qual);
@@ -797,15 +823,18 @@ const acoes = {
     rotinasDaBase: (id, base, tipo) => bancos.rotinas(id, base, tipo === 'funcao' ? 'funcao' : 'procedimento'),
     parametrosDaRotina: (id, base, rotina) => bancos.parametros(id, base, rotina),
     scriptDaRotina: (id, base, rotina, qual) => bancos.scriptDaRotina(id, base, rotina, qual),
-    linhasDaTabela: (id, base, tabela, pagina, quantas) => bancos.linhas(id, base, tabela, pagina, Math.min(Math.max(Math.trunc(Number(quantas)) || 200, 1), 1000)),
-    contarLinhas: (id, base, tabela) => bancos.contar(id, base, tabela),
+    linhasDaTabela: (id, base, tabela, pagina, quantas, por, filtro) => bancos.linhas(id, base, tabela, pagina, Math.min(Math.max(Math.trunc(Number(quantas)) || 200, 1), 1000), por, filtro),
+    contarLinhas: (id, base, tabela, filtro) => bancos.contar(id, base, tabela, filtro),
+    opcoesDaChave: (id, base, tabela, coluna, busca) => bancos.opcoes(id, base, tabela, coluna, busca),
+    filtroDaChave: (id, pares) => bancos.filtroDaChave(id, pares),
+    sqlDaTabela: (id, base, tabela, por, filtro) => bancos.sqlDaTabela(id, base, tabela, por, filtro),
     lerSql: (id, base) => bancos.lerSql(id, base),
     guardarSql: (id, base, texto) => bancos.guardarSql(id, base, texto),
     lerSalvos: (id, base, tabela) => bancos.lerSalvos(id, base, tabela),
     guardarSalvo: (id, base, salvo) => bancos.guardarSalvo(id, base, salvo),
     excluirSalvo: (id, qual) => bancos.excluirSalvo(id, qual),
     /** @returns {Promise<?object>} null se a pessoa desistiu */
-    rodarSql: async (id, base, sql, aba) => {
+    rodarSql: async (id, base, sql, aba, quantas) => {
         const perigo = perigoDe(sql);
         const { response } = perigo === null ? { response: 0 } : await dialog.showMessageBox(janela, {
             type: 'warning',
@@ -816,15 +845,25 @@ const acoes = {
             cancelId: 1,
             noLink: true,
         });
-        return response === 0 ? bancos.rodarSql(id, base, sql, aba) : null;
+        return response === 0 ? bancos.rodarSql(id, base, sql, aba, quantas) : null;
     },
     cancelarSql: (id, base) => bancos.cancelarSql(id, base),
-    maisDoResultado: (aba, qual, de) => bancos.maisDoResultado(aba, qual, de),
+    maisDoResultado: (aba, qual, de, quantas) => bancos.maisDoResultado(aba, qual, de, quantas),
+    ordenarResultado: (aba, qual, coluna, desc, quantas) => bancos.ordenarResultado(aba, qual, coluna, desc, quantas),
     /** @returns {Promise<?string>} onde ficou, ou null se a pessoa desistiu */
     comandosDaEdicao: (id, base, tabela, mudancas) => bancos.comandosDaEdicao(id, base, tabela, mudancas),
     salvarEdicao: (id, base, tabela, mudancas) => bancos.salvarEdicao(id, base, tabela, mudancas),
-    exportarResultado: (aba, qual, formato, nome) => salvarPlanilha(bancos.resultado(aba, qual), formato, nome),
-    exportarTabela: async (id, base, tabela, formato) => salvarPlanilha(await bancos.tudoDaTabela(id, base, tabela), formato, tabela.nome),
+    // conteúdo: o texto do SVG, ou a imagem PNG já desenhada pela tela
+    exportarDiagrama: async (formato, nome, conteudo) => {
+        if (!['png', 'svg', 'pdf'].includes(formato)) {
+            throw new Error('Formato desconhecido.');
+        }
+        const dados = formato === 'pdf' ? await diagramaEmPdf(String(conteudo))
+            : formato === 'png' ? Buffer.from(conteudo) : String(conteudo);
+        return salvarEAbrir(nome, formato, dados);
+    },
+    exportarResultado: (aba, qual, formato, nome, opcoes) => salvarPlanilha(bancos.resultado(aba, qual), formato, nome, opcoes),
+    exportarTabela: async (id, base, tabela, formato, por, filtro, opcoes) => salvarPlanilha(await bancos.tudoDaTabela(id, base, tabela, por, filtro), formato, tabela.nome, opcoes),
     lerRotas: () => rotas.ler(),
     guardarRotas: (workspaces) => rotas.guardar(workspaces),
     /** @param {?string} qual o projeto aberto, para os endereços que começam com "/" */

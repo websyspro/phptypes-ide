@@ -1,5 +1,6 @@
 'use strict';
-/* global ponte, monaco, conexaoDe, sqlsAbertos, chaveDoNo */
+/* global ponte, monaco, conexaoDe, sqlsAbertos, tabelasAbertas, chaveDoNo */
+/* global abaDoFiltroDoResultado */
 /* exported ligarSugestoesDoSql, esquecerSugestoes */
 
 // Sugestões e assinaturas do editor SQL da ferramenta Bancos de dados, com o que o banco conectado tem.
@@ -110,8 +111,10 @@ function nomeNoSql(banco, nome) {
     return abre + nome.replaceAll(fecha, fecha + fecha) + fecha;
 }
 
+const CONDICOES = ['AND', 'OR', 'NOT', 'IN', 'LIKE', 'BETWEEN', 'IS NULL', 'IS NOT NULL'];
+
 /** @returns {?object} a aba da ferramenta dona deste texto; os outros editores não são dela */
-const abaDoModelo = (modelo) => [...sqlsAbertos.values()].find((a) => a.modelo === modelo);
+const abaDoModelo = (modelo) => [...sqlsAbertos.values(), ...tabelasAbertas.values()].find((a) => a.modelo === modelo || a.modeloDoFiltro === modelo) ?? abaDoFiltroDoResultado(modelo);
 
 async function sugestoesDoSql(modelo, posicao, gatilho) {
     const aba = abaDoModelo(modelo);
@@ -135,7 +138,10 @@ async function sugestoesDoSql(modelo, posicao, gatilho) {
     const itemDaTabela = (t, comEsquema) => item(t.nome, t.tipo === 'visao' ? Tipo.Interface : Tipo.Class, 1, t.tipo === 'visao' ? 'visão' : 'tabela',
         (comEsquema && !['', 'public', 'dbo', 'main'].includes(t.esquema) ? `${escrever(t.esquema)}.` : '') + escrever(t.nome));
     const campos = async (tabela) => (await colunasDe(aba, tabela)).map((c) => item(c.nome, Tipo.Field, 0, `${c.tipo.toLowerCase()} · ${tabela.nome}`, escrever(c.nome)));
-    const usadas = citadas(todo, tabelas);
+    // no filtro rápido a tabela já é a da aba: só o que cabe numa condição
+    const noFiltro = modelo === aba.modeloDoFiltro;
+    const usadas = !noFiltro ? citadas(todo, tabelas)
+        : aba.vista ? citadas(aba.vista.sql, tabelas) : [{ tabela: aba.tabela, apelido: null }]; // no filtro do SQL, as do SELECT
     if (qualificador) {
         const dono = semAspas(qualificador);
         const citada = usadas.find((u) => u.apelido && mesmo(u.apelido, dono))?.tabela ?? tabelas.find((t) => mesmo(t.nome, dono));
@@ -160,6 +166,9 @@ async function sugestoesDoSql(modelo, posicao, gatilho) {
         ...chamavel(r.nome, r.tipo === 'funcao' ? 'função do banco' : 'procedure do banco', false, 2),
         kind: r.tipo === 'funcao' ? Tipo.Function : Tipo.Method,
     }));
+    if (noFiltro) {
+        return [...colunas, ...doBanco.filter((r) => r.kind === Tipo.Function), ...nativas, ...CONDICOES.map((p) => item(p, Tipo.Keyword, 1))];
+    }
     return [...colunas, ...tabelas.map((t) => itemDaTabela(t, true)), ...doBanco, ...nativas, ...palavrasDe(banco).map((p) => item(p, Tipo.Keyword, 4))];
 }
 
@@ -215,8 +224,14 @@ async function assinaturaDoSql(modelo, posicao) {
     };
 }
 
+let sugestoesLigadas = false;
+
 /** Uma vez só, quando o primeiro editor SQL nasce. */
 function ligarSugestoesDoSql() {
+    if (sugestoesLigadas) {
+        return;
+    }
+    sugestoesLigadas = true;
     monaco.languages.registerCompletionItemProvider('sql', {
         triggerCharacters: ['.', ' '],
         provideCompletionItems: async (modelo, posicao, contexto) => ({ suggestions: await sugestoesDoSql(modelo, posicao, contexto.triggerCharacter) }),

@@ -56,6 +56,7 @@ const tabelaMontada = (nome, partes, indices) => [`-- Montado pela IDE a partir 
 
 const mysql = {
     porta: 3306,
+    comoTexto: (x) => `CAST(${x} AS CHAR)`,
     nome: (n) => comAspas(n, '`'),
     texto: (v) => require('mysql2').escape(v),
     tabela: ({ base, nome }) => `${mysql.nome(base)}.${mysql.nome(nome)}`,
@@ -116,6 +117,7 @@ const mysql = {
 
 const postgres = {
     porta: 5432,
+    comoTexto: (x) => `CAST(${x} AS TEXT)`,
     nome: (n) => comAspas(n, '"'),
     texto: (v) => require('pg').escapeLiteral(v),
     tabela: ({ esquema, nome }) => `${postgres.nome(esquema)}.${postgres.nome(nome)}`,
@@ -209,6 +211,7 @@ const postgres = {
 
 const sqlserver = {
     porta: 1433,
+    comoTexto: (x) => `CAST(${x} AS NVARCHAR(4000))`,
     nome: (n) => comAspas(n, '[', ']'),
     texto: (v) => `N'${v.replaceAll("'", "''")}'`,
     tabela: ({ base, esquema, nome }) => [base, esquema, nome].map(sqlserver.nome).join('.'),
@@ -341,6 +344,7 @@ function valorDoSqlServer({ value, metadata }) {
 // ---------- SQLite ----------
 
 const sqlite = {
+    comoTexto: (x) => `CAST(${x} AS TEXT)`,
     nome: (n) => comAspas(n, '"'),
     texto: (v) => `'${v.replaceAll("'", "''")}'`,
     tabela: ({ nome }) => `main.${sqlite.nome(nome)}`,

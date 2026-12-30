@@ -7,15 +7,27 @@ const zlib = require('zlib');
 const NUMERO = /^-?(0|[1-9]\d*)(\.\d+)?$/;
 const ehNumero = (v) => NUMERO.test(v) && v.replace(/\D/g, '').length <= 15;
 
-/** Ponto e vírgula e BOM: é assim que o Excel em português abre com os acentos e as colunas no lugar. */
-function csv({ colunas, linhas }) {
-    const campo = (v) => {
+const SEPARADORES = [';', ',', '\t', '|'];
+
+/**
+ * Com BOM, para o Excel abrir com os acentos no lugar. Sem escolha, o que o Excel em português espera:
+ * ponto e vírgula entre as colunas e vírgula no decimal.
+ * @param {{ separador?: string, decimal?: string, aspas?: string }} opcoes
+ */
+function csv({ colunas, linhas }, opcoes = {}) {
+    const separador = SEPARADORES.includes(opcoes.separador) ? opcoes.separador : ';';
+    const decimal = opcoes.decimal === '.' ? '.' : ',';
+    const aspas = opcoes.aspas === "'" ? "'" : '"';
+    // só a coluna toda numérica e com casas troca o ponto: um texto com "1.5" no meio fica como está
+    const decimais = colunas.map((_, c) => linhas.some((l) => l[c]?.includes('.')) && linhas.every((l) => l[c] === null || ehNumero(l[c])));
+    const campo = (v, c) => {
         const texto = v ?? '';
         // o Excel executaria como fórmula o que começa assim
         const seguro = /^[=+@\t\r]|^-/.test(texto) && !ehNumero(texto) ? `'${texto}` : texto;
-        return /[;"\r\n]/.test(seguro) ? `"${seguro.replaceAll('"', '""')}"` : seguro;
+        const escrito = decimais[c] ? seguro.replace('.', decimal) : seguro;
+        return [separador, aspas, '\r', '\n'].some((s) => escrito.includes(s)) ? `${aspas}${escrito.replaceAll(aspas, aspas + aspas)}${aspas}` : escrito;
     };
-    return `\uFEFF${[colunas, ...linhas].map((l) => l.map(campo).join(';')).join('\r\n')}\r\n`;
+    return `\uFEFF${[colunas.map((nome) => campo(nome)), ...linhas.map((l) => l.map(campo))].map((l) => l.join(separador)).join('\r\n')}\r\n`;
 }
 
 const xml = (texto) => texto.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\uFFFE\uFFFF]/g, '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);

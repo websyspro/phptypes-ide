@@ -1,5 +1,5 @@
 'use strict';
-/* global abrirBancos, abasDosBancos, ligarBancos, salvarSql, abrirRotas, abaDasRotas, mostrarRotas, fecharRotas, abasDosWorkspaces, ligarRotas, salvarRotas, abrirDocker, abrirFerramentasDoProjeto, containerAberto, abasDosContainers, ligarContainers, usarAtalhoDoContainer, usarAtalhoDasRotas, abasDosExecs, ligarExec, abasDasImagens, ligarImagens, abasDoCriar, ligarCriar, abaDoDocker, mostrarDocker, fecharDocker, ligarDocker, abrirGit, atualizarGit, ligarGit, mudanca, mostrarMudanca, fecharMudanca, nomeDaMudanca, noEditor, itensDoArquivo, itensDoCaminho, menuDaAba, menuDoEditor, icone, selo, ponte, monaco, require, abrirComposer, ligarComposer, abrirNovo, ligarNovo,
+/* global temaDoEditor, fecharCsv, usarAtalhoDosBancos, abrirBancos, abasDosBancos, ligarBancos, salvarSql, abrirRotas, abaDasRotas, mostrarRotas, fecharRotas, abasDosWorkspaces, ligarRotas, salvarRotas, abrirDocker, abrirFerramentasDoProjeto, containerAberto, abasDosContainers, ligarContainers, usarAtalhoDoContainer, usarAtalhoDasRotas, abasDosExecs, ligarExec, abasDasImagens, ligarImagens, abasDoCriar, ligarCriar, abaDoDocker, mostrarDocker, fecharDocker, ligarDocker, abrirGit, atualizarGit, ligarGit, mudanca, mostrarMudanca, fecharMudanca, nomeDaMudanca, noEditor, itensDoArquivo, itensDoCaminho, menuDaAba, menuDoEditor, icone, selo, ponte, monaco, require, abrirComposer, ligarComposer, abrirNovo, ligarNovo,
    abrirPesquisa, ligarPesquisa, ligarMenus, salvarTudo, menuAberto, ligarPublicar, abrirMenuEm, ficha, criando, nomeDaFicha, fichaNaFrente, mostrarFicha, podeFecharFicha, fecharFicha, pacote, pacoteNaFrente, nomeDoPacote, mostrarPacote, podeFecharPacote, fecharPacote, site, siteMudou, siteNaFrente, nomeDoSite, mostrarSite, podeFecharSite, fecharSite, ligarSite, ligarNavegador, medirNavegador, ligarWeb, acompanharWeb, mudouWeb,
    mudancasDaFicha, atualizarFicha, abaDosPacotes, nomeDosPacotes, trabalhar, fecharComposer, projetos, projeto, usarProjeto, donoDe, variosProjetos, mostrarServidores, mostrarSaida, guardarErros,
    DO_PROJETO, nomeDaLinguagem, ehTs, ehArquivoTs, ligarTypescript, trocarNomeDoTs, receberErrosDoProjeto, reabrirNoTphp, tirarProjeto, noProjeto, mostrarEscolhaDaSaida, abrirPasta, comecar, ligarProjetos, ligarConteudo, abrirConteudo, mostrarFerramenta, desenharFerramentas, refazerBusca, abrirConfiguracoes, ligarDicas, refazerReferencias */
@@ -632,13 +632,14 @@ const abasDaIde = () => [
     ...(pacote ? [{ id: 'publicar', nome: nomeDoPacote(), desenho: 'publicar', mostrar: () => mostrarPacote(true), fechar: fecharPacote }] : []),
 ];
 
-const PAGINAS = ['mudanca', 'docker-pagina', 'container-pagina', 'envio-pagina', 'files-pagina', 'exec-pagina', 'imagens-pagina', 'criar-pagina', 'workspaces-pagina', 'rota-pagina', 'conexao-pagina', 'tabela-pagina', 'sql-pagina', 'salvos-pagina', 'composer', 'ficha', 'site', 'publicar'];
+const PAGINAS = ['mudanca', 'docker-pagina', 'container-pagina', 'envio-pagina', 'files-pagina', 'exec-pagina', 'imagens-pagina', 'criar-pagina', 'workspaces-pagina', 'rota-pagina', 'conexao-pagina', 'tabela-pagina', 'sql-pagina', 'salvos-pagina', 'diagrama-pagina', 'gerado-pagina', 'composer', 'ficha', 'site', 'publicar'];
 
 /** @returns {?string} o id de uma aba da IDE, o caminho de um arquivo ou null */
 const abaNaFrente = () => PAGINAS.find((id) => !$(id).hidden) ?? ativo;
 
 /** Tira da frente do editor as outras abas da IDE. Elas continuam abertas. */
 function deixarSo(id) {
+    fecharCsv(); // a gaveta é da aba que sai
     PAGINAS.filter((p) => p !== id).forEach((p) => { $(p).hidden = true; });
     $('abrir-composer').setAttribute('aria-pressed', id === 'composer');
 }
@@ -796,6 +797,8 @@ const paraIntervalo = ({ start, end }) => ({
 });
 
 function mostrarPainel(nome) {
+    painelPedido = true; // quem pede, vê, em qualquer ferramenta
+    acertarPainelDaFerramenta();
     recolherPainel(false);
     for (const botao of document.querySelectorAll('[data-painel]')) {
         const este = botao.dataset.painel === nome;
@@ -1118,39 +1121,7 @@ function prepararEditor(php, html, basico, basicoJs, ...modos) {
             })) };
         },
     });
-    monaco.editor.defineTheme('phptypes', {
-        base: 'vs-dark',
-        inherit: true,
-        rules: [
-            { token: 'comment', foreground: '7d8696' },
-            { token: 'keyword', foreground: 'c79bf0' },
-            { token: 'type', foreground: '6fd3bd' },
-            { token: 'function', foreground: 'f0d28a' },
-            { token: 'property', foreground: 'c3d3ee' },
-            { token: 'constant', foreground: 'f0a07a' },
-            { token: 'metatag.php', foreground: '7d8696' },
-            { token: 'delimiter', foreground: '9aa3b2' },
-            { token: 'variable', foreground: '8fc7f5' },
-            { token: 'string', foreground: 'e5b77d' },
-            { token: 'string.marca', foreground: 'ee91b8', fontStyle: 'bold' },
-            { token: 'number', foreground: '8fd6a8' },
-        ],
-        colors: {
-            'editor.background': '#15171c',
-            'editorLineNumber.foreground': '#565e6d',
-            'editorLineNumber.activeForeground': '#c9ced8',
-            'editor.lineHighlightBorder': '#00000000',
-            'editor.lineHighlightBackground': '#1c1f26',
-            'editorSuggestWidget.background': '#1f232b',
-            'editorSuggestWidget.border': '#3a404d',
-            ...Object.fromEntries([1, 2, 3, 4, 5, 6].map((n) => [`editorBracketHighlight.foreground${n}`, '#9aa3b2'])),
-            'editorError.foreground': '#f0787a',
-            'diffEditor.insertedLineBackground': '#5cc99526',
-            'diffEditor.insertedTextBackground': '#5cc99540',
-            'diffEditor.removedLineBackground': '#f0787a26',
-            'diffEditor.removedTextBackground': '#f0787a40',
-        },
-    });
+    temaDoEditor();
     editor = monaco.editor.create($('editor'), {
         model: null,
         theme: 'phptypes',
@@ -1207,6 +1178,22 @@ function noHtml() {
     const pedacos = monaco.editor.tokenize(modelo.getValue(), lingua)[linha - 1];
     const { type } = pedacos.findLast(({ offset }) => offset < coluna);
     return type === 'metatag.php' || !type.endsWith('.php');
+}
+
+/** Os botões da janela, no lugar dos do sistema. */
+function ligarJanela() {
+    const maximizar = $('janela-maximizar');
+    const mostrar = (cheia) => {
+        maximizar.classList.toggle('maximizada', cheia);
+        maximizar.title = cheia ? 'Restaurar' : 'Maximizar';
+        maximizar.setAttribute('aria-label', maximizar.title);
+    };
+    $('janela-minimizar').onclick = () => ponte.minimizarJanela();
+    maximizar.onclick = () => ponte.maximizarJanela();
+    $('janela-fechar').onclick = () => ponte.fecharJanela();
+    ponte.ao('maximizada', mostrar);
+    ponte.janelaMaximizada().then(mostrar);
+    $('janela').hidden = navigator.platform.startsWith('Mac'); // lá os do sistema continuam
 }
 
 const ATALHOS = {
@@ -1267,7 +1254,7 @@ function ligarTela() {
         if (e.target.closest?.('.xterm')) {
             return;
         }
-        if (usarAtalhoDoContainer(e) || usarAtalhoDasRotas(e)) {
+        if (usarAtalhoDoContainer(e) || usarAtalhoDasRotas(e) || usarAtalhoDosBancos(e)) {
             return;
         }
         if (ATALHOS[tecla]) {
@@ -1279,6 +1266,7 @@ function ligarTela() {
         }
     }, true);
 
+    ligarJanela();
     ligarProjetos();
     ligarConteudo();
     ligarGit();

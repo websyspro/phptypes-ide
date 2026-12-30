@@ -32,6 +32,11 @@
   <button id="rodar" class="botao" title="Compilar e rodar (F5)" aria-label="Compilar e rodar" disabled>
     <span data-icone="rodar"></span><span data-icone="parar"></span>
   </button>
+  <div id="janela">
+    <button id="janela-minimizar" type="button" title="Minimizar" aria-label="Minimizar"><svg class="menos" viewBox="0 0 10 10" aria-hidden="true"><path d="M0 4.5h10"/></svg></button>
+    <button id="janela-maximizar" type="button" title="Maximizar" aria-label="Maximizar"><svg class="cheia" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 .5h6A1.5 1.5 0 0 1 9.5 2v6A1.5 1.5 0 0 1 8 9.5H2A1.5 1.5 0 0 1 .5 8V2A1.5 1.5 0 0 1 2 .5z"/></svg><svg class="restaurar" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 2.5h4A1.5 1.5 0 0 1 7.5 4v4A1.5 1.5 0 0 1 6 9.5H2A1.5 1.5 0 0 1 .5 8V4A1.5 1.5 0 0 1 2 2.5zM2.5 .5H7A2.5 2.5 0 0 1 9.5 3v4.5"/></svg></button>
+    <button id="janela-fechar" type="button" title="Fechar" aria-label="Fechar a janela"><svg class="x" viewBox="0 0 10 10" aria-hidden="true"><path d="M.5.5l9 9M9.5.5l-9 9"/></svg></button>
+  </div>
 </header>
 
 <div id="menu" role="menu" hidden></div>
@@ -134,7 +139,9 @@
    <section id="bancos" hidden>
     <div class="titulo">
       <span>Bancos de dados</span>
+      <!-- Docker nos Bancos de dados, comentado por enquanto (volta junto com o onclick em bancos.js)
       <button id="bancos-docker" class="icone" title="Trazer os bancos do Docker deste projeto" aria-label="Trazer os bancos do Docker deste projeto"><span data-icone="docker"></span></button>
+      -->
       <button id="bancos-pasta" class="icone" title="Nova pasta" aria-label="Nova pasta"><span data-icone="novaPasta"></span></button>
       <button id="bancos-nova" class="icone" title="Nova conexão" aria-label="Nova conexão"><span data-icone="mais"></span></button>
     </div>
@@ -344,14 +351,44 @@
       <section id="tabela-pagina" class="pagina-de-dados" aria-label="Dados da tabela" hidden>
         <header>
           <h2 id="tabela-nome"></h2><small id="tabela-onde"></small>
-          <button id="tabela-sql" class="botao">Abrir SQL</button>
+          <span id="tabela-aviso-barra" class="barra-vertical" aria-hidden="true" hidden></span><p id="tabela-aviso" class="aviso-do-grid" role="status"></p>
         </header>
+        <div id="tabela-filtro" class="filtro-rapido">
+          <button id="tabela-mostrar-sql" type="button"><span data-icone="tabela"></span>Mostrar SQL</button>
+          <div id="tabela-onde-filtro" class="onde-filtro"></div>
+          <div id="tabela-consulta" hidden></div>
+          <button id="tabela-filtrar" type="button" class="icone" title="Aplicar o filtro (Enter)" aria-label="Aplicar o filtro"><span data-icone="rodar"></span></button>
+          <button id="tabela-limpar" type="button" class="icone" title="Limpar o filtro" aria-label="Limpar o filtro"><span data-icone="fechar"></span></button>
+          <span class="barra-vertical" aria-hidden="true"></span>
+          <button id="tabela-voltar" type="button" class="icone" title="Voltar" aria-label="Voltar" disabled><span data-icone="paraTras"></span></button>
+          <button id="tabela-avancar" type="button" class="icone" title="Avançar" aria-label="Avançar" disabled><span data-icone="paraFrente"></span></button>
+        </div>
         <div id="tabela-dados"></div>
       </section>
       <section id="sql-pagina" class="pagina-de-dados" aria-label="SQL" hidden>
-        <header><h2 id="sql-titulo">SQL</h2><input id="sql-novo-titulo" aria-label="Título do script" placeholder="Título do script" maxlength="120" spellcheck="false" autocomplete="off" hidden><button id="sql-editar-titulo" class="icone" title="Editar título" aria-label="Editar título"><span data-icone="lapis"></span></button><small id="sql-onde"></small><button id="sql-rodar" class="botao principal" title="Alt+X ou Ctrl+Enter"></button></header>
+        <header><h2 id="sql-titulo">SQL</h2><input id="sql-novo-titulo" aria-label="Título do script" placeholder="Título do script" maxlength="120" spellcheck="false" autocomplete="off" hidden><button id="sql-editar-titulo" class="icone" title="Editar título" aria-label="Editar título"><span data-icone="lapis"></span></button><small id="sql-onde"></small><span id="sql-aviso-barra" class="barra-vertical" aria-hidden="true" hidden></span><p id="sql-aviso" class="aviso-do-grid" role="status"></p><button id="sql-rodar" class="botao principal" title="Alt+X ou Ctrl+Enter"></button></header>
         <div id="sql-texto"></div>
+        <div id="divisor-sql" role="separator" aria-orientation="horizontal" aria-label="Altura do editor SQL" tabindex="0" title="Arraste para mudar o tamanho (duplo clique volta ao normal)"></div>
         <div id="sql-resultado" role="status"></div>
+      </section>
+      <section id="gerado-pagina" class="pagina-de-dados" aria-label="SQL gerado" hidden>
+        <header><h2 id="gerado-titulo">SQL</h2><small id="gerado-onde"></small></header>
+        <div id="gerado-texto"></div>
+        <footer><button id="gerado-fechar" type="button" class="botao">Fechar</button><button id="gerado-copiar" type="button" class="botao principal">Copiar</button></footer>
+      </section>
+      <section id="diagrama-pagina" class="pagina-de-dados" aria-label="Diagrama das tabelas" hidden>
+        <header>
+          <h2 id="diagrama-titulo">Diagrama</h2><small id="diagrama-onde"></small>
+          <span id="diagrama-aviso-barra" class="barra-vertical" aria-hidden="true" hidden></span><p id="diagrama-aviso" class="aviso-do-grid" role="status"></p>
+          <button id="diagrama-menos" type="button" class="icone" title="Diminuir (Ctrl + rolar)" aria-label="Diminuir">−</button>
+          <button id="diagrama-zoom" type="button" class="botao" title="Voltar a 100%">100%</button>
+          <button id="diagrama-mais" type="button" class="icone" title="Aumentar (Ctrl + rolar)" aria-label="Aumentar">+</button>
+          <span class="barra-vertical" aria-hidden="true"></span>
+          <button id="diagrama-arrumar" type="button" class="botao">Organizar</button>
+          <button id="diagrama-atualizar" type="button" class="botao">Atualizar</button>
+          <button id="diagrama-exportar" type="button" class="botao"><span data-icone="exportar"></span>Exportar</button>
+        </header>
+        <div id="diagrama-area"></div>
       </section>
       <section id="salvos-pagina" class="pagina-de-dados" aria-label="Scripts SQL" hidden>
         <header><h2>Scripts SQL</h2><small id="salvos-onde"></small><span class="barra-vertical" aria-hidden="true"></span><button id="salvos-novo" class="botao principal">Novo</button></header>
@@ -665,7 +702,7 @@
   </section>
 </main>
 
-<footer id="rodape"><button id="resumo" hidden></button><button id="endereco" title="Mostrar a página" hidden></button><span id="rodando"></span><span class="espaco"></span><span id="posicao"></span><span id="linguagem"></span></footer>
+<footer id="rodape"><span id="celula" title="Linha e coluna selecionadas no Grid"></span><button id="resumo" hidden></button><button id="endereco" title="Mostrar a página" hidden></button><span id="rodando"></span><span class="espaco"></span><span id="posicao"></span><span id="linguagem"></span></footer>
 <div id="recados" role="status" aria-live="polite"></div>
 <dialog id="confirmacao" aria-labelledby="confirmacao-titulo" aria-describedby="confirmacao-texto">
   <form method="dialog">
@@ -675,10 +712,30 @@
     <div><button type="button" class="botao" value="cancelar" autofocus>Cancelar</button><button type="button" id="confirmacao-ok" class="botao perigo" value="ok"></button></div>
   </form>
 </dialog>
+<aside id="paleta" class="gaveta" aria-labelledby="paleta-titulo" hidden>
+  <div class="topo"><h2 id="paleta-titulo">Paleta de cores</h2><button type="button" class="icone" title="Fechar (Esc)" aria-label="Fechar"><span data-icone="fechar"></span></button></div>
+  <div class="corpo">
+    <label>Tom principal (editor, grade, diagrama)<span><input type="color" name="fundo"><output></output></span></label>
+    <label>Barras (topo, lateral, abas, cabeçalhos)<span><input type="color" name="barra"><output></output></span></label>
+    <p>Prontas</p>
+    <div class="prontas"></div>
+  </div>
+</aside>
+<div id="opcoes-csv-fundo" hidden></div>
+<aside id="opcoes-csv" aria-labelledby="opcoes-csv-titulo" hidden>
+  <div class="topo"><h2 id="opcoes-csv-titulo">Exportar para CSV</h2><button type="button" class="icone" value="cancelar" title="Fechar (Esc)" aria-label="Fechar"><span data-icone="fechar"></span></button></div>
+  <form>
+    <label>Separador de colunas<select name="separador"><option value=";">Ponto e vírgula ( ; )</option><option value=",">Vírgula ( , )</option><option value="&#9;">Tabulação</option><option value="|">Barra vertical ( | )</option></select></label>
+    <label>Separador decimal<select name="decimal"><option value=",">Vírgula ( 1,50 )</option><option value=".">Ponto ( 1.50 )</option></select></label>
+    <label>Delimitador de texto<select name="aspas"><option value="&quot;">Aspas duplas ( " )</option><option value="'">Aspas simples ( ' )</option></select></label>
+  </form>
+  <div class="pe"><button type="button" class="botao" value="cancelar">Cancelar</button><button type="button" class="botao principal" value="ok">Exportar</button></div>
+</aside>
 <script src="/xterm/xterm/lib/xterm.js"></script>
 <script src="/xterm/addon-fit/lib/addon-fit.js"></script>
 <script src="/monaco/vs/loader.js"></script>
 <script src="icones.js"></script>
+<script src="paleta.js"></script>
 <script src="app.js"></script>
 <script src="projetos.js"></script>
 <script src="conteudo.js"></script>
@@ -690,6 +747,9 @@
 <script src="criar.js"></script>
 <script src="confirmar.js"></script>
 <script src="rotas.js"></script>
+<script src="grid.js"></script>
+<script src="diagrama.js"></script>
+<script src="gerar.js"></script>
 <script src="bancos.js"></script>
 <script src="sugestoes.js"></script>
 <script src="composer.js"></script>

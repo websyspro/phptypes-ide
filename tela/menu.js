@@ -1,5 +1,5 @@
 'use strict';
-/* global ponte, $, criar, tentar, recado, editor, projeto, projetos, donoDe, noProjeto, tirarProjeto, adicionarPasta, variosProjetos, reverter, abrirConteudo, mostrarFerramenta, ativo, abertos, salvar, estaSujo, fecharArquivo, abrirPasta, novoItem,
+/* global abrirPaleta, ponte, $, criar, tentar, recado, editor, projeto, projetos, donoDe, noProjeto, tirarProjeto, adicionarPasta, variosProjetos, reverter, abrirConteudo, mostrarFerramenta, ativo, abertos, salvar, estaSujo, fecharArquivo, abrirPasta, novoItem,
    abrirNovo, rodar, abrirPesquisa, abrirComposer, nomeDosPacotes, abrirVersoes, mostrarPainel, recolherPainel, esconderLateral, mudarLetra, nomeDe, abrirPublicar, abrirPublicarSite, medidas, mostrarGerados, mostrarMinimapa,
    renomear, excluir, ehDaCopia, gerarPhp, gerarDist, abrirArquivo, abrirConfiguracoes, abaNaFrente, comentarLinha, abrirGit, abrirDocker, abrirRotas, abrirBancos, fecharFicha, rodarScript, comandoDoComposer, icone, mostrarNaArvore, monaco, ehTphp */
 
@@ -103,6 +103,9 @@ const MENUS = {
             ]),
         ];
     },
+    'Configurações': () => [
+        ['Paleta de cores…', abrirPaleta],
+    ],
     Ajuda: () => [
         ['Sobre o PHPTypes', async () => {
             const { ide, tphp, electron } = await ponte.sobre();

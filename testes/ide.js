@@ -291,7 +291,7 @@ async function testar() {
     await js("$('pesquisa').focus()");
     await espera('lista na janela estreita', "!$('encontrados').hidden");
     const barra = await js(`({
-        fim: $('rodar').getBoundingClientRect().right, livre: navigator.windowControlsOverlay.getTitlebarAreaRect().right,
+        fim: $('rodar').getBoundingClientRect().right, livre: $('janela').getBoundingClientRect().left,
         caixa: $('caixa').offsetWidth, servidor: projeto.servidor !== null,
         lista: (({ left, right }) => left >= 0 && right <= innerWidth)($('encontrados').getBoundingClientRect()),
     })`);

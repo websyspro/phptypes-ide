@@ -231,27 +231,50 @@ class Bancos {
 
     /**
      * Um comando pronto para a pessoa completar. Os valores ficam como :nome, que nenhum banco executa sem querer.
-     * @param {'select'|'insert'|'update'|'delete'|'create'} qual
+     * @param {'select'|'insert'|'update'|'delete'|'merge'|'create'} qual
      */
     async script(id, base, { esquema, nome, tipo }, qual) {
         const c = this.conector(id);
         const alvo = { base, esquema, nome, tipo: tipo === 'visao' ? 'visao' : 'tabela' };
         if (qual === 'create') {
             const ler = async (sql) => (await this.rodarEm(id, base, 'arvore', sql))[0].linhas;
-            return `${(await c.criacao(alvo, ler)).trim().replace(/;$/, '')};`;
+            return `${umCampoPorLinha((await c.criacao(alvo, ler)).trim().replace(/;$/, ''))};`;
         }
         const colunas = await this.colunas(id, base, alvo);
         const chaves = colunas.filter((coluna) => coluna.chave);
         const valor = (coluna) => `:${coluna.nome.replace(/[^\p{L}\p{N}_]/gu, '_')}`;
         const igual = (coluna) => `${c.nome(coluna.nome)} = ${valor(coluna)}`;
         const tabela = c.tabela(alvo);
-        const nomes = colunas.map((coluna) => c.nome(coluna.nome)).join(', ');
+        const lista = (itens) => `\n    ${itens.join(',\n    ')}`; // um por linha, recuado
+        const nomes = colunas.map((coluna) => c.nome(coluna.nome));
+        const incluir = `INSERT INTO ${tabela} (${lista(nomes)}\n) VALUES (${lista(colunas.map(valor))}\n)`;
         const onde = `WHERE ${(chaves.length > 0 ? chaves : colunas).map(igual).join('\n  AND ')};`;
         const mudaveis = colunas.filter((coluna) => !coluna.chave);
+        // cada banco junta "inclui ou atualiza" do seu jeito
+        const merge = () => {
+            if (chaves.length === 0) {
+                throw new Error('Para o MERGE a tabela precisa de chave primária.');
+            }
+            const banco = this.conexao(id).banco;
+            const mudar = (escrever) => lista(mudaveis.map((coluna) => escrever(c.nome(coluna.nome))));
+            const chave = chaves.map((coluna) => c.nome(coluna.nome)).join(', ');
+            if (banco === 'mysql') {
+                return `${incluir}\nON DUPLICATE KEY UPDATE${mudaveis.length > 0 ? mudar((n) => `${n} = VALUES(${n})`) : lista([`${chave} = ${chave}`])};`;
+            }
+            if (banco === 'sqlite') {
+                return `${incluir}\nON CONFLICT (${chave}) DO ${mudaveis.length > 0 ? `UPDATE SET${mudar((n) => `${n} = excluded.${n}`)}` : 'NOTHING'};`;
+            }
+            return [`MERGE INTO ${tabela} AS destino`,
+                `USING (\n    SELECT${colunas.map((coluna) => `\n        ${valor(coluna)} AS ${c.nome(coluna.nome)}`).join(',')}\n) AS origem`,
+                `ON ${chaves.map((coluna) => `destino.${c.nome(coluna.nome)} = origem.${c.nome(coluna.nome)}`).join(' AND ')}`,
+                ...(mudaveis.length > 0 ? [`WHEN MATCHED THEN UPDATE SET${mudar((n) => `${n} = origem.${n}`)}`] : []),
+                `WHEN NOT MATCHED THEN INSERT (${lista(nomes)}\n) VALUES (${lista(nomes.map((n) => `origem.${n}`))}\n);`].join('\n');
+        };
         return {
-            select: () => (c.ordem ? `SELECT TOP 100 ${nomes}\nFROM ${tabela};` : `SELECT ${nomes}\nFROM ${tabela}\nLIMIT 100;`),
-            insert: () => `INSERT INTO ${tabela} (${nomes})\nVALUES (${colunas.map(valor).join(', ')});`,
-            update: () => `UPDATE ${tabela}\nSET ${(mudaveis.length > 0 ? mudaveis : colunas).map(igual).join(',\n    ')}\n${onde}`,
+            merge,
+            select: () => (c.ordem ? `SELECT TOP 100${lista(nomes)}\nFROM ${tabela};` : `SELECT${lista(nomes)}\nFROM ${tabela}\nLIMIT 100;`),
+            insert: () => `${incluir};`,
+            update: () => `UPDATE ${tabela}\nSET${lista((mudaveis.length > 0 ? mudaveis : colunas).map(igual))}\n${onde}`,
             delete: () => `DELETE FROM ${tabela}\n${onde}`,
         }[qual]();
     }
@@ -283,18 +306,43 @@ class Bancos {
     }
 
     /** Uma página da tabela, na ordem da chave. */
-    async linhas(id, base, { esquema, nome }, pagina, quantas = PAGINA) {
+    async linhas(id, base, { esquema, nome }, pagina, quantas = PAGINA, por = null, filtro = '') {
         const c = this.conector(id);
-        const chaves = (await this.colunas(id, base, { esquema, nome })).filter((coluna) => coluna.chave).map((coluna) => c.nome(coluna.nome));
-        const ordem = chaves.join(', ') || c.ordem;
+        const colunas = await this.colunas(id, base, { esquema, nome });
+        if (por && !colunas.some((coluna) => coluna.nome === por.coluna)) {
+            throw new Error('A tabela mudou desde que foi lida. Atualize e tente de novo.');
+        }
+        // a coluna escolhida vem primeiro; a chave desempata, para as páginas não se repetirem
+        const chaves = colunas.filter((coluna) => coluna.chave && coluna.nome !== por?.coluna).map((coluna) => c.nome(coluna.nome));
+        const ordem = [...(por ? [`${c.nome(por.coluna)}${por.desc ? ' DESC' : ''}`] : []), ...chaves].join(', ') || c.ordem;
         const pular = Math.max(0, Math.trunc(Number(pagina))) * quantas;
-        const [resultado] = await this.rodarEm(id, base, 'dados', `SELECT * FROM ${c.tabela({ base, esquema, nome })} ${ordem ? `ORDER BY ${ordem} ` : ''}${c.pagina(quantas + 1, pular)}`);
+        const [resultado] = await this.rodarEm(id, base, 'dados', `SELECT * FROM ${c.tabela({ base, esquema, nome })} ${condicaoDe(filtro)}${ordem ? `ORDER BY ${ordem} ` : ''}${c.pagina(quantas + 1, pular)}`);
         return { colunas: resultado.colunas, linhas: resultado.linhas.slice(0, quantas), pular, temMais: resultado.linhas.length > quantas };
     }
 
+    /**
+     * O que se pode escolher numa chave estrangeira: o código da tabela apontada e uma descrição dele.
+     * @returns {Promise<{ opcoes: [string, ?string][], temMais: boolean }>}
+     */
+    async opcoes(id, base, { esquema, nome }, chave, busca = '') {
+        const c = this.conector(id);
+        const colunas = await this.colunas(id, base, { esquema, nome });
+        if (!colunas.some((coluna) => coluna.nome === chave)) {
+            throw new Error('A tabela apontada mudou. Atualize e tente de novo.');
+        }
+        const descricao = colunaDescritiva(colunas.filter((coluna) => coluna.nome !== chave));
+        const campos = [chave, ...(descricao ? [descricao] : [])].map((campo) => c.nome(campo));
+        const procurado = String(busca).trim();
+        const igual = c.texto(`%${procurado.toLowerCase()}%`);
+        const onde = procurado ? `WHERE ${campos.map((campo) => `LOWER(${c.comoTexto(campo)}) LIKE ${igual}`).join(' OR ')} ` : '';
+        const ordem = [...campos].reverse().join(', '); // pela descrição, e o código desempata
+        const [{ linhas }] = await this.rodarEm(id, base, 'arvore', `SELECT ${campos.join(', ')} FROM ${c.tabela({ base, esquema, nome })} ${onde}ORDER BY ${ordem} ${c.pagina(OPCOES + 1, 0)}`);
+        return { opcoes: linhas.slice(0, OPCOES).map(([valor, texto = null]) => [String(valor), texto === null ? null : String(texto)]), temMais: linhas.length > OPCOES };
+    }
+
     /** A tabela toda para exportar, até onde vai um resultado guardado, e não só a página da tela. */
-    tudoDaTabela(id, base, tabela) {
-        return this.linhas(id, base, tabela, 0, GUARDAR_LINHAS);
+    tudoDaTabela(id, base, tabela, por = null, filtro = '') {
+        return this.linhas(id, base, tabela, 0, GUARDAR_LINHAS, por, filtro);
     }
 
     /** Os comandos do que mudou no Grid: cada linha é achada pela chave primária. */
@@ -336,9 +384,23 @@ class Bancos {
     }
 
     /** @returns {Promise<string>} quantas linhas a tabela tem */
-    async contar(id, base, { esquema, nome }) {
-        const [{ linhas }] = await this.rodarEm(id, base, 'dados', `SELECT COUNT(*) FROM ${this.conector(id).tabela({ base, esquema, nome })}`);
+    async contar(id, base, { esquema, nome }, filtro = '') {
+        const [{ linhas }] = await this.rodarEm(id, base, 'dados', `SELECT COUNT(*) FROM ${this.conector(id).tabela({ base, esquema, nome })} ${condicaoDe(filtro)}`);
         return String(linhas[0][0]);
+    }
+
+    /** O filtro que acha a linha apontada por uma chave estrangeira, escrito como este banco pede. */
+    filtroDaChave(id, pares) {
+        const c = this.conector(id);
+        return pares.map(([coluna, valor, numero]) => `${c.nome(coluna)} = ${numero && /^-?(0|[1-9]\d*)(\.\d+)?$/.test(valor) ? valor : c.texto(String(valor))}`).join(' AND ');
+    }
+
+    /** O SELECT do que o Grid está mostrando, para continuar no editor. */
+    sqlDaTabela(id, base, { esquema, nome }, por = null, filtro = '') {
+        const c = this.conector(id);
+        const condicao = String(filtro ?? '').trim();
+        return [`SELECT * FROM ${c.tabela({ base, esquema, nome })}`, ...(condicao ? [`WHERE ${condicao}`] : []),
+            ...(por ? [`ORDER BY ${c.nome(por.coluna)}${por.desc ? ' DESC' : ''}`] : [])].join('\n');
     }
 
     /** Tudo ou nada: se um comando falha, ou não acha exatamente uma linha, nenhum fica. @returns {Promise<number>} linhas gravadas */
@@ -374,7 +436,7 @@ class Bancos {
     }
 
     /** @returns {Promise<{ cancelado: true }|{ resultados: object[], tempo: number }>} */
-    async rodarSql(id, base, sql, aba = '') {
+    async rodarSql(id, base, sql, aba = '', quantas = NA_TELA) {
         const chave = chaveDe(id, base, 'sql');
         const inicio = performance.now();
         try {
@@ -382,7 +444,7 @@ class Bancos {
             this.ultimos.delete(aba);
             this.ultimos.set(aba, resultados);
             this.ultimos.size > GUARDADOS && this.ultimos.delete(this.ultimos.keys().next().value);
-            return { resultados: resultados.map((r) => (r.linhas ? { ...r, linhas: r.linhas.slice(0, NA_TELA), temMais: r.linhas.length > NA_TELA } : r)), tempo: Math.round(performance.now() - inicio) };
+            return { resultados: resultados.map((r) => (r.linhas ? { ...r, linhas: r.linhas.slice(0, porVez(quantas)), temMais: r.linhas.length > porVez(quantas) } : r)), tempo: Math.round(performance.now() - inicio) };
         } catch (e) {
             if (this.canceladas.has(chave)) {
                 return { cancelado: true };
@@ -394,10 +456,22 @@ class Bancos {
     }
 
     /** O pedaço seguinte de um resultado guardado, para o Grid que chegou ao fim. */
-    maisDoResultado(aba, qual, de) {
+    maisDoResultado(aba, qual, de, quantas = NA_TELA) {
         const { linhas } = this.resultado(aba, qual);
         const inicio = Math.max(0, Math.trunc(Number(de)) || 0);
-        return { linhas: linhas.slice(inicio, inicio + NA_TELA), temMais: linhas.length > inicio + NA_TELA };
+        const fim = inicio + porVez(quantas);
+        return { linhas: linhas.slice(inicio, fim), temMais: linhas.length > fim };
+    }
+
+    /** Ordena o resultado guardado, inteiro, e devolve o começo dele. NULL vem primeiro; número se compara como número. */
+    ordenarResultado(aba, qual, coluna, desc, quantas = NA_TELA) {
+        const resultado = this.resultado(aba, qual);
+        const c = Math.max(0, Math.trunc(Number(coluna)) || 0);
+        const numeros = resultado.linhas.every((l) => l[c] === null || (l[c].trim() !== '' && Number.isFinite(Number(l[c]))));
+        const { compare } = new Intl.Collator('pt-BR', { numeric: true });
+        const comparar = (a, b) => (a === null || b === null ? (b === null) - (a === null) : numeros ? a - b : compare(a, b));
+        resultado.linhas = [...resultado.linhas].sort((a, b) => (desc ? -1 : 1) * comparar(a[c], b[c]));
+        return this.maisDoResultado(aba, qual, 0, quantas);
     }
 
     /** O resultado inteiro, como veio do banco. */
@@ -477,6 +551,53 @@ function rotinaDe(base, { esquema, nome, tipo, numero }) {
         throw new Error('Function ou procedure desconhecida.');
     }
     return { base, esquema, nome, tipo, numero };
+}
+
+const OPCOES = 50;
+/** O tamanho da página que a tela pediu, sem passar do que ela aguenta. */
+const porVez = (quantas) => Math.min(Math.max(Math.trunc(Number(quantas)) || NA_TELA, 1), NA_TELA);
+
+/** A coluna que diz o que é cada linha: a de nome conhecido ou, na falta, a primeira de texto. */
+function colunaDescritiva(colunas) {
+    const conhecidas = ['name', 'nome', 'title', 'titulo', 'título', 'description', 'descricao', 'descrição'];
+    const achada = conhecidas.map((n) => colunas.find((coluna) => coluna.nome.toLowerCase() === n)).find(Boolean);
+    return (achada ?? colunas.find((coluna) => /char|text|clob/i.test(coluna.tipo)))?.nome;
+}
+
+/** Um CREATE TABLE escrito numa linha só (o SQLite guarda como foi digitado) sai com um campo por linha. */
+function umCampoPorLinha(criacao) {
+    const abre = /^(?:--[^\n]*\n)*\s*CREATE\s+TABLE\b[^(]*\(/i.exec(criacao)?.[0].length;
+    if (!abre) {
+        return criacao;
+    }
+    const partes = [];
+    let [nivel, inicio] = [0, abre];
+    // textos entre aspas passam inteiros: vírgula e parêntese dentro deles não contam
+    for (const m of criacao.slice(abre).matchAll(/'(?:[^']|'')*'|"[^"]*"|`[^`]*`|\[[^\]]*\]|[(),]/g)) {
+        const onde = abre + m.index;
+        if (m[0] === '(') {
+            nivel++;
+        } else if (m[0] === ')' && nivel > 0) {
+            nivel--;
+        } else if (m[0] === ',' && nivel === 0) {
+            partes.push(criacao.slice(inicio, onde));
+            inicio = onde + 1;
+        } else if (m[0] === ')') {
+            partes.push(criacao.slice(inicio, onde));
+            return partes.join('').includes('\n') ? criacao // já veio arrumado
+                : `${criacao.slice(0, abre)}\n    ${partes.map((p) => p.trim()).join(',\n    ')}\n${criacao.slice(onde)}`;
+        }
+    }
+    return criacao;
+}
+
+/** O filtro rápido é uma condição só: um ";" fora de texto abriria um segundo comando. */
+function condicaoDe(filtro) {
+    const condicao = String(filtro ?? '').trim();
+    if (condicao.replace(/'(?:[^'\\]|''|\\.)*'|"[^"]*"|`[^`]*`|--[^\n]*|\/\*[^]*?\*\//g, ' ').includes(';')) {
+        throw new Error('O filtro é uma condição só, sem ";".');
+    }
+    return condicao ? `WHERE (${condicao}\n) ` : '';
 }
 
 const chaveDe = (id, base, uso) => JSON.stringify([id, base ?? '', uso]);
