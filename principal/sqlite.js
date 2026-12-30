@@ -1,7 +1,7 @@
 'use strict';
 // Roda separado da IDE: o SQLite só responde quando termina.
 
-const { parentPort, workerData: { arquivo, linhas: LINHAS, resultados: RESULTADOS } } = require('worker_threads');
+const { parentPort, workerData: { arquivo, linhas: LINHAS, resultados: RESULTADOS, parar } } = require('worker_threads');
 const { DatabaseSync } = require('node:sqlite');
 
 let banco = null;
@@ -27,6 +27,9 @@ function ler(comando, colunas) {
     let total = 0;
     for (const linha of comando.iterate()) {
         total++;
+        if (total % 500 === 0 && Atomics.load(parar, 0)) { // o pedido de cancelar
+            break;
+        }
         total <= LINHAS && linhas.push(linha);
     }
     return { colunas, linhas, total };

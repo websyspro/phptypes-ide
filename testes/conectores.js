@@ -111,7 +111,7 @@ async function conferir(qual) {
     const [pagina] = await banco.rodar(`SELECT * FROM ${c.tabela(livro)} ORDER BY ${c.nome('id')} ${c.pagina(1, 1)}`);
     assert.deepStrictEqual(pagina.linhas, [linha]);
     const [grande] = await banco.rodar(muitas);
-    assert.deepStrictEqual([grande.linhas.length, grande.total], [1000, 1800]);
+    assert.deepStrictEqual([grande.linhas.length, grande.total], [1800, 1800]);
     const dois = await banco.rodar('SELECT 1 AS a; SELECT 2 AS b');
     assert.deepStrictEqual(dois.map((r) => [r.colunas, r.linhas]), [[['a'], [['1']]], [['b'], [['2']]]]);
     await assert.rejects(banco.rodar('SELEC 1'));

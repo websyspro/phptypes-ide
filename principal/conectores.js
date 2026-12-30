@@ -4,8 +4,8 @@ const fs = require('fs');
 const path = require('path');
 const { Worker } = require('worker_threads');
 
-/** O que a tela mostra de um resultado. O resto é contado, mas não guardado. */
-const LINHAS = 1000;
+/** O que se guarda de um resultado, para exportar; a tela mostra menos. O resto só é contado. */
+const LINHAS = 100_000;
 const RESULTADOS = 20;
 const LETRAS = 5000; // de uma célula
 const ESPERA = 15_000;
@@ -347,7 +347,8 @@ const sqlite = {
         if (!fs.existsSync(arquivo)) {
             throw new Error('O arquivo deste banco não existe mais neste lugar.'); // abrir criaria um vazio
         }
-        const trabalho = new Worker(path.join(__dirname, 'sqlite.js'), { workerData: { arquivo, linhas: LINHAS, resultados: RESULTADOS } });
+        const parar = new Int32Array(new SharedArrayBuffer(4));
+        const trabalho = new Worker(path.join(__dirname, 'sqlite.js'), { workerData: { arquivo, linhas: LINHAS, resultados: RESULTADOS, parar } });
         let espera = null;
         const terminar = (e, valor) => {
             const [resolve, reject] = espera ?? [];
@@ -361,7 +362,13 @@ const sqlite = {
         await pedir('SELECT count(*) FROM sqlite_schema'); // só aqui o SQLite descobre que o arquivo é outra coisa
         return {
             rodar: async (sql) => (await pedir(sql)).map((r) => (r.linhas ? { ...r, linhas: r.linhas.map((l) => l.map(escrito)) } : r)),
-            cancelar: () => { trabalho.terminate(); },
+            // com muitas linhas guardadas, só o terminate() não interrompe a leitura: ela também é avisada, e a tela não espera
+            cancelar: () => {
+                Atomics.store(parar, 0, 1);
+                terminar(new Error('cancelado'));
+                aoCair();
+                trabalho.terminate();
+            },
             fechar: () => { trabalho.terminate(); },
         };
     },

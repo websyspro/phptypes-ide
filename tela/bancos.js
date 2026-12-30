@@ -629,7 +629,7 @@ async function rodarSql() {
     const antes = resultadosDoSql.get(chave);
     resultadosDoSql.set(chave, { rodando: true });
     desenharSql();
-    const resposta = await ponte.rodarSql(id, base, sql).catch((e) => ({ erro: e.message }));
+    const resposta = await ponte.rodarSql(id, base, sql, chave).catch((e) => ({ erro: e.message }));
     /\b(create|alter|drop|rename)\b/i.test(sql) && esquecerSugestoes(id); // as tabelas podem ter mudado
     resposta === null && !antes ? resultadosDoSql.delete(chave) : resultadosDoSql.set(chave, resposta ?? antes); // null: a pessoa desistiu
     sqlAberto && chaveDoSql() === chave && desenharSql();
@@ -647,10 +647,34 @@ function desenharSql() {
     $('sql-onde').textContent = [conexaoDe(id)?.nome, base].filter(Boolean).join(' · ');
     mostrarBotaoDoSql();
     const { rodando, erro, cancelado, resultados = [], tempo } = resultadosDoSql.get(chaveDoSql()) ?? {};
-    const aviso = rodando ? 'Executando…' : erro ?? (cancelado ? 'Comando cancelado.' : tempo === undefined ? 'O resultado aparece aqui. Execute com o botão ou com Ctrl+Enter.' : resultados.length === 0 ? `Feito em ${tempo} ms.` : '');
-    $('sql-resultado').replaceChildren(...(aviso ? [criar('p', { className: erro ? 'com-erro' : '', textContent: aviso })] : resultados.flatMap((r) => [
-        criar('p', { textContent: `${resumoDoResultado(r)} · ${tempo} ms` }), ...(r.colunas ? [grade(r)] : []),
-    ])));
+    const aviso = rodando ? 'Executando…' : erro ?? (cancelado ? 'Comando cancelado.' : tempo === undefined ? 'O resultado aparece aqui. Execute com o botão, com Alt+X ou com Ctrl+Enter.' : resultados.length === 0 ? `Feito em ${tempo} ms.` : '');
+    $('sql-resultado').replaceChildren(...(aviso ? [criar('p', { className: erro ? 'com-erro' : '', textContent: aviso })] : abasDoResultado()));
+}
+
+/** Uma aba para cada resultado; embaixo da listagem, a exportação dela. */
+function abasDoResultado() {
+    const resposta = resultadosDoSql.get(chaveDoSql());
+    const { resultados, tempo } = resposta;
+    const qual = resposta.qual ?? 0;
+    const r = resultados[qual];
+    const abas = criar('div', { className: 'abas-do-resultado' }, ...resultados.map((_, i) => {
+        const aba = criar('button', { textContent: `Resultado ${i + 1}`, onclick: () => { resposta.qual = i; desenharSql(); } });
+        aba.setAttribute('role', 'tab');
+        aba.setAttribute('aria-selected', i === qual);
+        return aba;
+    }));
+    abas.setAttribute('role', 'tablist');
+    const exportar = (textContent, formato) => criar('button', { className: 'botao', textContent, onclick: () => tentar(() => exportarResultado(qual, formato)) });
+    return [abas,
+        criar('div', { className: 'listagem' }, ...(r.colunas ? [grade(r)] : [])),
+        criar('footer', {}, criar('p', { textContent: `${resumoDoResultado(r)} · ${tempo} ms` }), ...(r.colunas ? [exportar('CSV', 'csv'), exportar('Excel', 'xlsx')] : []))];
+}
+
+async function exportarResultado(qual, formato) {
+    const { salvo, base, chave } = sqlAberto;
+    const nome = `${salvo?.titulo ?? (base || 'resultado')}${resultadosDoSql.get(chave).resultados.length > 1 ? ` ${qual + 1}` : ''}`;
+    const onde = await ponte.exportarResultado(chave, qual, formato, nome);
+    onde && recado(`Exportado: ${onde}`);
 }
 
 const emLinhas = (n) => (n === 1 ? '1 linha' : `${n.toLocaleString('pt-BR')} linhas`);
@@ -880,7 +904,7 @@ function ligarBancos() {
     $('sql-rodar').onclick = () => tentar(() => (resultadosDoSql.get(chaveDoSql())?.rodando ? ponte.cancelarSql(sqlAberto.id, sqlAberto.base) : rodarSql()));
     // Só nesta página: no editor, o Ctrl+Enter abre uma linha.
     $('sql-pagina').addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' && e.ctrlKey) {
+        if ((e.key === 'Enter' && e.ctrlKey) || (e.code === 'KeyX' && e.altKey && !e.ctrlKey)) {
             e.preventDefault();
             e.stopPropagation();
             tentar(rodarSql);

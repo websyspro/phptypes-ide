@@ -662,7 +662,15 @@ kbd { font: inherit; }
 .pagina-de-dados p { margin: 0 0 8px; color: var(--fraco); overflow-wrap: anywhere; user-select: text; white-space: pre-wrap; }
 #tabela-dados { flex: 1; min-height: 0; overflow: auto; }
 #sql-texto { flex: 2; min-height: 0; overflow: hidden; border: 1px solid var(--linha); border-radius: 6px; }
-#sql-resultado { flex: 3; min-height: 0; overflow: auto; }
+#sql-resultado { display: flex; flex-direction: column; flex: 3; min-height: 0; overflow: auto; }
+.abas-do-resultado { display: flex; flex: none; gap: 2px; overflow-x: auto; border-bottom: 1px solid var(--linha); }
+.abas-do-resultado button { flex: none; padding: 5px 12px; color: var(--fraco); border-bottom: 2px solid transparent; }
+.abas-do-resultado button[aria-selected="true"] { color: var(--texto); border-bottom-color: var(--verde); }
+#sql-resultado .listagem { flex: 1; min-height: 0; overflow: auto; }
+#sql-resultado .listagem .grade { margin: 0; }
+#sql-resultado footer { display: flex; flex: none; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--linha); }
+#sql-resultado footer p { flex: 1; min-width: 0; margin: 0; }
+#sql-resultado footer .botao { background: var(--realce); }
 .grade { width: max-content; min-width: 100%; margin-bottom: 14px; }
 .grade table { border-spacing: 0; font: 12px/1.5 "Cascadia Code", Consolas, monospace; }
 .grade :is(th, td) { max-width: 340px; padding: 4px 10px; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; border: solid var(--linha); border-width: 0 1px 1px 0; }

@@ -11,6 +11,7 @@ const { Npm } = require('./npm');
 const { acharNode, nodeOuErro, versaoDoNode } = require('./node');
 const { criarProjeto } = require('./novo');
 const { criarProjetoTypescript } = require('./novo-typescript');
+const planilha = require('./planilha');
 const { Php } = require('./php');
 const { Preferencias } = require('./preferencias');
 const { temTipos, lerProjeto, gravarProjeto, portaDe } = require('./projeto');
@@ -787,7 +788,7 @@ const acoes = {
     guardarSalvo: (id, base, salvo) => bancos.guardarSalvo(id, base, salvo),
     excluirSalvo: (id, qual) => bancos.excluirSalvo(id, qual),
     /** @returns {Promise<?object>} null se a pessoa desistiu */
-    rodarSql: async (id, base, sql) => {
+    rodarSql: async (id, base, sql, aba) => {
         const perigo = perigoDe(sql);
         const { response } = perigo === null ? { response: 0 } : await dialog.showMessageBox(janela, {
             type: 'warning',
@@ -798,9 +799,24 @@ const acoes = {
             cancelId: 1,
             noLink: true,
         });
-        return response === 0 ? bancos.rodarSql(id, base, sql) : null;
+        return response === 0 ? bancos.rodarSql(id, base, sql, aba) : null;
     },
     cancelarSql: (id, base) => bancos.cancelarSql(id, base),
+    /** @returns {Promise<?string>} onde ficou, ou null se a pessoa desistiu */
+    exportarResultado: async (aba, qual, formato, nome) => {
+        const resultado = bancos.resultado(aba, qual);
+        const excel = formato === 'xlsx';
+        const { canceled, filePath } = await dialog.showSaveDialog(janela, {
+            title: excel ? 'Exportar para Excel' : 'Exportar para CSV',
+            defaultPath: `${String(nome).replace(/[\\/:*?"<>|\x00-\x1F]+/g, ' ').trim().slice(0, 80) || 'resultado'}.${excel ? 'xlsx' : 'csv'}`,
+            filters: [excel ? { name: 'Excel', extensions: ['xlsx'] } : { name: 'CSV', extensions: ['csv'] }],
+        });
+        if (canceled) {
+            return null;
+        }
+        await fs.promises.writeFile(filePath, excel ? planilha.xlsx(resultado) : planilha.csv(resultado));
+        return filePath;
+    },
     lerRotas: () => rotas.ler(),
     guardarRotas: (workspaces) => rotas.guardar(workspaces),
     /** @param {?string} qual o projeto aberto, para os endereços que começam com "/" */

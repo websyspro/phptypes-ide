@@ -7,6 +7,8 @@ const { CONECTORES } = require('./conectores');
 
 const SEGURANCAS = ['nenhuma', 'tls', 'sem-conferir'];
 const PAGINA = 200;
+const NA_TELA = 1000; // linhas de cada resultado
+const GUARDADOS = 10; // abas que ainda podem exportar
 const FALHAS = [
     [/ENOTFOUND|EAI_AGAIN/, 'Não achei este servidor. Confira o endereço.'],
     [/ETIMEDOUT|ETIMEOUT|timeout expired|connection timeout/i, 'O servidor não respondeu a tempo. Confira o endereço, a porta e o firewall.'],
@@ -31,6 +33,7 @@ class Bancos {
         this.rodando = new Set(); // chaves com um comando em andamento
         this.canceladas = new Set();
         this.filas = new Map(); // chave => o último pedido dela
+        this.ultimos = new Map(); // aba da tela => os resultados inteiros do que ela executou
     }
 
     /** @returns {object[]} pastas { id, tipo, nome, dentro } e conexões, que têm mais os dados do servidor */
@@ -264,12 +267,15 @@ class Bancos {
     }
 
     /** @returns {Promise<{ cancelado: true }|{ resultados: object[], tempo: number }>} */
-    async rodarSql(id, base, sql) {
+    async rodarSql(id, base, sql, aba = '') {
         const chave = chaveDe(id, base, 'sql');
         const inicio = performance.now();
         try {
             const resultados = await this.rodarEm(id, base, 'sql', sql);
-            return { resultados, tempo: Math.round(performance.now() - inicio) };
+            this.ultimos.delete(aba);
+            this.ultimos.set(aba, resultados);
+            this.ultimos.size > GUARDADOS && this.ultimos.delete(this.ultimos.keys().next().value);
+            return { resultados: resultados.map((r) => (r.linhas ? { ...r, linhas: r.linhas.slice(0, NA_TELA) } : r)), tempo: Math.round(performance.now() - inicio) };
         } catch (e) {
             if (this.canceladas.has(chave)) {
                 return { cancelado: true };
@@ -278,6 +284,15 @@ class Bancos {
         } finally {
             this.canceladas.delete(chave);
         }
+    }
+
+    /** O resultado inteiro, como veio do banco. */
+    resultado(aba, qual) {
+        const resultado = this.ultimos.get(aba)?.[qual];
+        if (!resultado?.colunas) {
+            throw new Error('Execute de novo para exportar.');
+        }
+        return resultado;
     }
 
     async cancelarSql(id, base) {

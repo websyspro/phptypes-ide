@@ -174,12 +174,31 @@ async function testar(tela) {
         await ate(sql.slice(0, 40), '!resultadosDoSql.get(chaveDoSql())?.rodando');
         return js("$('sql-resultado').innerText");
     };
-    assert.match(await executar("SELECT count(*) AS total FROM livro; INSERT INTO vazia VALUES (1), (2)"), /1 linha[^]*total[^]*450[^]*Feito: 2 linhas/);
+    assert.match(await executar("SELECT count(*) AS total FROM livro; INSERT INTO vazia VALUES (1), (2)"), /Resultado 1[^]*Resultado 2[^]*total[^]*450[^]*1 linha/);
+    await js("document.querySelectorAll('.abas-do-resultado button')[1].click()");
+    await ate('a segunda aba, sem exportar', "$('sql-resultado').innerText.includes('Feito: 2 linhas') && !$('sql-resultado').querySelector('footer .botao')");
+
+    // Exportar: o arquivo leva todas as linhas, e não só as da tela
+    const exportado = path.join(base, 'saida');
+    dialog.showSaveDialog = async (_, o) => ({ canceled: false, filePath: `${exportado}${path.extname(o.defaultPath)}` });
+    await executar("WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM n WHERE x < 1500) SELECT x, 'João; \"a\"' AS nome, '007' AS cod, '=1+1' AS f, NULL AS vazio FROM n");
+    await foto('112-exportar');
+    for (const [texto, fim] of [['CSV', 'csv'], ['Excel', 'xlsx']]) {
+        await js(`[...document.querySelectorAll('#sql-resultado footer .botao')].find((b) => b.textContent === '${texto}').click()`);
+        await ate(`exporta ${texto}`, `$('recados').innerText.includes('saida.${fim}')`);
+    }
+    const linhas = fs.readFileSync(`${exportado}.csv`, 'utf8').split('\r\n');
+    assert.deepStrictEqual([linhas[0], linhas[1], linhas.length], ['\uFEFFx;nome;cod;f;vazio', '1;"João; ""a""";007;\'=1+1;', 1502]);
+    const excel = fs.readFileSync(`${exportado}.xlsx`);
+    assert.strictEqual(excel.toString('latin1', 0, 2), 'PK');
+
     await js("editorDoSql.setValue('SELECT 1 AS um;\\nSELECT 2 AS dois;'); editorDoSql.setSelection({ startLineNumber: 2, startColumn: 1, endLineNumber: 2, endColumn: 18 })");
     await ate('a seleção muda o botão', "$('sql-rodar').textContent === 'Executar seleção'");
     await js("$('sql-rodar').click()");
     await ate('executa só a seleção', "$('sql-resultado').innerText.includes('dois') && !$('sql-resultado').innerText.includes('um')");
     await foto('102-sql');
+    await js("editorDoSql.setValue('SELECT 8 AS atalho'); editorDoSql.focus(); document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'x', code: 'KeyX', altKey: true, bubbles: true, cancelable: true }))");
+    await ate('Alt+X executa', "$('sql-resultado').innerText.includes('atalho')");
     assert.match(await executar('SELECT * FROM nao_tem'), /no such table/);
     perguntas.length = 0;
     resposta = 1;
