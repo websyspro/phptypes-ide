@@ -644,6 +644,12 @@ kbd { font: inherit; }
 .no-do-banco > .desenho { color: var(--fraco); }
 .no-do-banco.pasta > .desenho { color: var(--amarelo); }
 .no-do-banco.mysql > .desenho { color: var(--laranja); } .no-do-banco.postgres > .desenho { color: var(--azul); } .no-do-banco.sqlserver > .desenho { color: var(--rosa); } .no-do-banco.sqlite > .desenho { color: var(--verde); }
+/* o tipo de cada coluna: um selo no lugar do desenho */
+.no-do-banco .sigla { flex: none; width: 26px; font-weight: 600; text-align: center; color: var(--azul); }
+.no-do-banco.ligada > .desenho { color: var(--azul); }
+.no-do-banco.coluna-chave :is(.sigla, .desenho) { color: var(--amarelo); }
+.no-do-banco em { flex: 0 1000 auto; min-width: 0; overflow: hidden; color: var(--fraco); font: inherit; text-overflow: ellipsis; white-space: nowrap; }
+.no-do-banco em.conta { flex: none; } /* a contagem não some: o nome é que encurta */
 .no-do-banco span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .no-do-banco small { flex: 0 1 auto; min-width: 0; margin-left: auto; overflow: hidden; color: var(--fraco); text-overflow: ellipsis; white-space: nowrap; }
 .no-do-banco input { flex: 1; min-width: 0; height: 21px; font: inherit; color: inherit; background: var(--fundo); border: 1px solid var(--verde); border-radius: 3px; outline: 0; }
@@ -660,24 +666,33 @@ kbd { font: inherit; }
 .pagina-de-dados header .botao:not(.principal) { background: var(--realce); }
 .pagina-de-dados header button:disabled { opacity: .35; cursor: default; }
 .pagina-de-dados p { margin: 0 0 8px; color: var(--fraco); overflow-wrap: anywhere; user-select: text; white-space: pre-wrap; }
-#tabela-dados { flex: 1; min-height: 0; overflow: auto; }
+#tabela-dados { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 #sql-texto { flex: 2; min-height: 0; overflow: hidden; border: 1px solid var(--linha); border-radius: 6px; }
 #sql-resultado { display: flex; flex-direction: column; flex: 3; min-height: 0; overflow: auto; }
 .abas-do-resultado { display: flex; flex: none; gap: 2px; overflow-x: auto; border-bottom: 1px solid var(--linha); }
 .abas-do-resultado button { flex: none; padding: 5px 12px; color: var(--fraco); border-bottom: 2px solid transparent; }
 .abas-do-resultado button[aria-selected="true"] { color: var(--texto); border-bottom-color: var(--verde); }
-#sql-resultado .listagem { flex: 1; min-height: 0; overflow: auto; }
-#sql-resultado .listagem .grade { margin: 0; }
-#sql-resultado footer { display: flex; flex: none; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--linha); }
-#sql-resultado footer p { flex: 1; min-width: 0; margin: 0; }
-#sql-resultado footer .botao { background: var(--realce); }
+/* o Grid: o mesmo na tabela e no resultado do SQL */
+.listagem { flex: 1; min-height: 0; overflow: auto; }
+.listagem .grade { margin: 0; }
+.pe-da-grade { display: flex; flex: none; align-items: center; gap: 8px; min-height: 42px; border-top: 1px solid var(--linha); }
+.pagina-de-dados .pe-da-grade p { flex: 1; min-width: 0; margin: 0; }
+.pe-da-grade .botao { background: var(--realce); }
+.pe-da-grade .icone:disabled { opacity: .35; cursor: default; }
 .grade { width: max-content; min-width: 100%; margin-bottom: 14px; }
 .grade table { border-spacing: 0; font: 12px/1.5 "Cascadia Code", Consolas, monospace; }
 .grade :is(th, td) { max-width: 340px; padding: 4px 10px; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; border: solid var(--linha); border-width: 0 1px 1px 0; }
-.grade td { user-select: text; }
+.grade td { cursor: cell; scroll-margin: 30px 0 0 50px; } /* a margem é do cabeçalho fixo e do número da linha */
+.grade td.marcada { background: #2b3a36; outline: 1px solid var(--verde); outline-offset: -1px; }
+.grade td:focus-visible { outline: 1px solid var(--verde); outline-offset: -1px; }
 .grade thead th { position: sticky; top: 0; z-index: 1; font-weight: 600; background: var(--barra); }
 .grade tbody th { color: var(--fraco); font-weight: 400; text-align: right; font-variant-numeric: tabular-nums; }
-.grade tbody tr:hover { background: var(--barra); }
+/* a coluna dos números fica parada na rolagem para o lado */
+.grade tbody th { position: sticky; left: 0; background: var(--barra); }
+.grade thead th:first-child { left: 0; z-index: 2; }
+.grade :is(thead, tbody) th.do-marcado { color: var(--texto); background: #2b3a36; box-shadow: inset 0 -2px var(--verde); }
+/* impeccable-disable-next-line side-tab: célula de tabela, sem cantos; a linha à direita foi pedida para marcar o número da linha */
+.grade tbody th.do-marcado { font-weight: 600; box-shadow: inset -2px 0 var(--verde); } /* como o do cabeçalho, com a linha à direita */
 .grade .nulo { color: var(--fraco); font-style: italic; }
 
 #salvos-pagina header small:nth-of-type(1) { flex: 0 1 auto; }

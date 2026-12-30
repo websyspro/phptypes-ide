@@ -8,6 +8,7 @@ const { CONECTORES } = require('./conectores');
 const SEGURANCAS = ['nenhuma', 'tls', 'sem-conferir'];
 const PAGINA = 200;
 const NA_TELA = 1000; // linhas de cada resultado
+const GUARDAR_LINHAS = 100_000; // as que os conectores guardam de um resultado
 const GUARDADOS = 10; // abas que ainda podem exportar
 const FALHAS = [
     [/ENOTFOUND|EAI_AGAIN/, 'Não achei este servidor. Confira o endereço.'],
@@ -190,7 +191,31 @@ class Bancos {
     /** @returns {Promise<{ nome: string, colunas: string[], alvo: string, colunasDoAlvo: string[] }[]>} */
     async estrangeiras(id, base, tabela) {
         const linhas = await this.lerDaTabela(id, base, tabela, 'estrangeiras');
-        return porNome(linhas, ([, , alvo], grupo) => ({ alvo, colunasDoAlvo: grupo.map((l) => l[3]) }));
+        const chaves = porNome(linhas, ([, , alvo], grupo) => ({ alvo, colunasDoAlvo: grupo.map((l) => l[3]) }));
+        if (this.conexao(id).banco !== 'sqlite' || chaves.length === 0) {
+            return chaves;
+        }
+        return Promise.all(chaves.map(async (c) => ({ ...c, nome: await this.nomeNoSqlite(id, base, tabela.nome, c, c.alvo) })));
+    }
+
+    /** O SQLite só devolve um número: o nome está no CREATE TABLE, quando a chave tem um. */
+    async nomeNoSqlite(id, base, tabela, { colunas, colunasDoAlvo }, alvo) {
+        const [{ linhas }] = await this.rodarEm(id, base, 'arvore', CONECTORES.sqlite.declaracao({ nome: tabela }));
+        return nomesDasEstrangeiras(linhas[0]?.[0]).get(colunas.join(',').toLowerCase()) ?? ['FK', tabela, ...colunas, alvo, ...colunasDoAlvo].join('_');
+    }
+
+    /**
+     * As chaves estrangeiras de outras tabelas que apontam para esta. O nome de uma se repete entre tabelas: agrupa pelas duas coisas.
+     * @returns {Promise<{ nome: string, tabela: string, colunas: string[], colunasDoAlvo: string[] }[]>}
+     */
+    async referencias(id, base, tabela) {
+        const linhas = await this.lerDaTabela(id, base, tabela, 'referencias');
+        const chaves = porNome(linhas.map(([nome, coluna, de, alvo]) => [JSON.stringify([de, nome]), coluna, de, alvo]), ([, , de], grupo) => ({ tabela: de, colunasDoAlvo: grupo.map((l) => l[3]) }))
+            .map(({ nome, ...resto }) => ({ nome: String(JSON.parse(nome)[1]), ...resto }));
+        if (this.conexao(id).banco !== 'sqlite') {
+            return chaves;
+        }
+        return Promise.all(chaves.map(async (c) => ({ ...c, nome: await this.nomeNoSqlite(id, base, c.tabela, c, tabela.nome) })));
     }
 
     /** @returns {Promise<{ nome: string, quando: string }[]>} */
@@ -257,13 +282,18 @@ class Bancos {
     }
 
     /** Uma página da tabela, na ordem da chave. */
-    async linhas(id, base, { esquema, nome }, pagina) {
+    async linhas(id, base, { esquema, nome }, pagina, quantas = PAGINA) {
         const c = this.conector(id);
         const chaves = (await this.colunas(id, base, { esquema, nome })).filter((coluna) => coluna.chave).map((coluna) => c.nome(coluna.nome));
         const ordem = chaves.join(', ') || c.ordem;
-        const pular = Math.max(0, Math.trunc(Number(pagina))) * PAGINA;
-        const [resultado] = await this.rodarEm(id, base, 'dados', `SELECT * FROM ${c.tabela({ base, esquema, nome })} ${ordem ? `ORDER BY ${ordem} ` : ''}${c.pagina(PAGINA + 1, pular)}`);
-        return { colunas: resultado.colunas, linhas: resultado.linhas.slice(0, PAGINA), pular, temMais: resultado.linhas.length > PAGINA };
+        const pular = Math.max(0, Math.trunc(Number(pagina))) * quantas;
+        const [resultado] = await this.rodarEm(id, base, 'dados', `SELECT * FROM ${c.tabela({ base, esquema, nome })} ${ordem ? `ORDER BY ${ordem} ` : ''}${c.pagina(quantas + 1, pular)}`);
+        return { colunas: resultado.colunas, linhas: resultado.linhas.slice(0, quantas), pular, temMais: resultado.linhas.length > quantas };
+    }
+
+    /** A tabela toda para exportar, até onde vai um resultado guardado, e não só a página da tela. */
+    tudoDaTabela(id, base, tabela) {
+        return this.linhas(id, base, tabela, 0, GUARDAR_LINHAS);
     }
 
     /** @returns {Promise<{ cancelado: true }|{ resultados: object[], tempo: number }>} */
@@ -368,6 +398,9 @@ function rotinaDe(base, { esquema, nome, tipo, numero }) {
 const chaveDe = (id, base, uso) => JSON.stringify([id, base ?? '', uso]);
 /** Uma linha por coluna => um item por índice ou chave. */
 const porNome = (linhas, resto) => [...Map.groupBy(linhas, ([nome]) => nome)].map(([nome, grupo]) => ({ nome, colunas: grupo.map((l) => l[1] ?? '(expressão)'), ...resto(grupo[0], grupo) }));
+/** @returns {Map<string, string>} colunas, em minúsculas → nome dado em CONSTRAINT nome FOREIGN KEY (colunas) */
+const nomesDasEstrangeiras = (criacao) => new Map([...String(criacao).matchAll(/\bCONSTRAINT\s+["`[]?([^"`[\]\s]+)["`\]]?\s+FOREIGN\s+KEY\s*\(([^)]*)\)/gi)]
+    .map(([, nome, colunas]) => [colunas.replace(/["`[\]\s]/g, '').toLowerCase(), nome]));
 const ehSim = (valor) => ['1', 't', 'true'].includes(valor);
 const pastaExistente = (itens, id) => (itens.some((i) => i.id === id && i.tipo === 'pasta') ? id : null);
 

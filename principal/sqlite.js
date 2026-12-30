@@ -27,7 +27,7 @@ function ler(comando, colunas) {
     let total = 0;
     for (const linha of comando.iterate()) {
         total++;
-        if (total % 500 === 0 && Atomics.load(parar, 0)) { // o pedido de cancelar
+        if (parar && total % 500 === 0 && Atomics.load(parar, 0)) { // o pedido de cancelar; uma IDE aberta antes dele não manda o sinal
             break;
         }
         total <= LINHAS && linhas.push(linha);

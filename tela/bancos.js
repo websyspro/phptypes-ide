@@ -12,7 +12,9 @@ const abertosNaArvore = new Set(JSON.parse(localStorage.getItem('pastas-dos-banc
 const lidosDoBanco = new Map();
 let noMarcado = null; // a linha escolhida na árvore
 let fichaDaConexao = null; // a aba da conexão: { id, dentro, dados, seguranca }
-let tabelaAberta = null; // { id, base, tabela, pagina, resposta }
+const tabelasAbertas = new Map(); // chave => { chave, id, base, tabela, pagina, resposta, rolagem }: uma aba por abertura, para comparar
+let tabelaAberta = null; // a que está na página
+let tabelasNovas = 0;
 /** As abas de SQL: o rascunho de cada banco, os scripts novos e os salvos abertos. chave => { chave, id, base, tabela, salvo, novo, modelo, visao } */
 const sqlsAbertos = new Map();
 let sqlAberto = null; // a que está no editor
@@ -91,13 +93,18 @@ function gruposDaBase(conexao, base, nivel) {
     return filhosDoBanco(chaveDoNo(conexao.id, base), nivel, (tabelas) => {
         const grupo = (id, nome, desenho, itens, desenhar, ler = null) => {
             const chave = chaveDoGrupo(conexao.id, base, id);
-            const linha = linhaDoBanco({ chave, nivel, nome, desenho, detalhe: Array.isArray(itens) ? itens.length : '', ler });
+            const linha = linhaDoBanco({ chave, nivel, nome, desenho, entre: Array.isArray(itens) ? String(itens.length) : '', ler });
             const filhos = !abertosNaArvore.has(chave) ? [] : ler ? filhosDoBanco(chave, nivel + 1, (l) => l.map(desenhar)) : itens.length === 0 ? avisoNaArvore('Vazio', nivel + 1) : itens.map(desenhar);
             return [linha, ...filhos];
         };
         const daTabela = (t) => linhasDaTabela(conexao, base, t, nivel + 1);
         const daRotina = (r) => linhasDaRotina(conexao, base, r, nivel + 1);
-        const rotinas = (id, nome, desenho, tipo) => grupo(id, nome, desenho, lidosDoBanco.get(chaveDoGrupo(conexao.id, base, id)), daRotina, () => ponte.rotinasDaBase(conexao.id, base, tipo));
+        const rotinas = (id, nome, desenho, tipo) => {
+            const chave = chaveDoGrupo(conexao.id, base, id);
+            const ler = () => ponte.rotinasDaBase(conexao.id, base, tipo);
+            lerParaContar(chave, ler);
+            return grupo(id, nome, desenho, lidosDoBanco.get(chave), daRotina, ler);
+        };
         return [
             grupo('tabelas', 'Tabelas', 'tabela', tabelas.filter((t) => t.tipo !== 'visao'), daTabela),
             grupo('visoes', 'Visões', 'olho', tabelas.filter((t) => t.tipo === 'visao'), daTabela),
@@ -121,29 +128,53 @@ function linhasDaRotina(conexao, base, rotina, nivel) {
     }))) : [])];
 }
 
-/** O que cada tabela mostra, em grupos. Uma visão só tem os campos e os SQLs salvos. */
+/** O que cada tabela mostra, em grupos. Uma visão só tem as colunas e os SQLs salvos. */
 const GRUPOS_DA_TABELA = [
-    { id: 'campos', nome: 'Campos', desenho: 'coluna', ler: (...onde) => ponte.colunasDaTabela(...onde),
-        item: (c) => ({ nome: c.nome, desenho: c.chave ? 'chave' : 'coluna', detalhe: c.tipo.toLowerCase() + (c.nulo ? ' ?' : '') }) },
-    { id: 'indices', nome: 'Índices', desenho: 'lista', soTabela: true, ler: (...onde) => ponte.indicesDaTabela(...onde),
-        item: (i) => ({ nome: i.nome, desenho: i.chave ? 'chave' : 'lista', detalhe: i.colunas.join(', ') + (i.unico && !i.chave ? ' · único' : '') }) },
-    { id: 'estrangeiras', nome: 'Chaves estrangeiras', desenho: 'ligacao', soTabela: true, ler: (...onde) => ponte.estrangeirasDaTabela(...onde),
-        item: (e) => ({ nome: `${e.colunas.join(', ')} → ${e.alvo}`, desenho: 'ligacao', detalhe: e.colunasDoAlvo.join(', ') }) },
-    { id: 'gatilhos', nome: 'Gatilhos', desenho: 'raio', soTabela: true, ler: (...onde) => ponte.gatilhosDaTabela(...onde),
+    { id: 'campos', nome: 'Colunas', desenho: 'grupoDeColunas', ler: (...onde) => ponte.colunasDaTabela(...onde), item: (c) => linhaDaColuna(c) },
+    { id: 'chaves', nome: 'Chaves', desenho: 'grupoDeChaves', soTabela: true, ler: (...onde) => chavesDaTabela(...onde),
+        item: ({ nome, colunas }) => ({ nome: `${nome}(${colunas.join(', ')})`, desenho: 'chave', tipo: 'coluna-chave', dica: `${nome}(${colunas.join(', ')}) · chave primária` }) },
+    { id: 'estrangeiras', nome: 'Chaves estrangeiras', desenho: 'grupoDeEstrangeiras', soTabela: true, ler: (...onde) => ponte.estrangeirasDaTabela(...onde),
+        item: (e) => ({ nome: e.nome, desenho: 'ligacao', dica: `${e.nome} · ${e.colunas.join(', ')} → ${e.alvo}(${e.colunasDoAlvo.join(', ')})` }) },
+    { id: 'indices', nome: 'Índices', desenho: 'grupoDeIndices', soTabela: true, ler: (...onde) => ponte.indicesDaTabela(...onde),
+        item: (i) => ({ nome: i.nome, desenho: 'indice', tipo: 'ligada', dica: `${i.nome} · ${i.colunas.join(', ')}${i.chave ? ' · chave primária' : i.unico ? ' · único' : ''}` }) },
+    { id: 'referencias', nome: 'Referências', desenho: 'grupoDeReferencias', soTabela: true, ler: (...onde) => ponte.referenciasDaTabela(...onde),
+        item: (r) => ({ nome: `${r.tabela}.${r.nome}`, desenho: 'referencia', tipo: 'ligada', dica: `${r.tabela}.${r.nome} · ${r.colunas.join(', ')} → ${r.colunasDoAlvo.join(', ')}` }) },
+    { id: 'gatilhos', nome: 'Gatilhos', desenho: 'grupoDeGatilhos', soTabela: true, ler: (...onde) => ponte.gatilhosDaTabela(...onde),
         item: (g) => ({ nome: g.nome, desenho: 'raio', detalhe: g.quando.toLowerCase() }) },
 ];
+
+const NUMERICO = /^((tiny|small|medium|big)?int(eger|[248])?|(small|big)?serial|decimal|numeric|number|float[48]?|double|real|(small)?money|bit)\b/i;
+
+/** Como nos clientes de banco: 123 para números, A-Z para o resto, e o tipo sem o tamanho. O completo fica na dica. */
+function linhaDaColuna({ nome, tipo, nulo, chave }) {
+    return { nome, sigla: NUMERICO.test(tipo) ? '123' : 'A-Z', tipo: chave ? 'coluna-chave' : '', entre: tipo.replace(/\s*\([^)]*\)/g, '').toUpperCase(),
+        dica: [nome, tipo.toLowerCase(), nulo ? 'aceita NULL' : 'obrigatória', ...(chave ? ['chave primária'] : [])].join(' · ') };
+}
+
+/** A chave primária, com o nome que o banco deu a ela. */
+async function chavesDaTabela(...onde) {
+    const doIndice = (await ponte.indicesDaTabela(...onde)).filter((i) => i.chave && !i.nome.startsWith('sqlite_autoindex_'));
+    if (doIndice.length > 0) {
+        return doIndice;
+    }
+    // a chave primária do SQLite não tem nome próprio, e a INTEGER PRIMARY KEY nem índice: TABELA_PK
+    const colunas = (await ponte.colunasDaTabela(...onde)).filter((c) => c.chave).map((c) => c.nome);
+    return colunas.length > 0 ? [{ nome: `${onde[2].nome.toUpperCase()}_PK`, colunas }] : [];
+}
 
 function linhasDaTabela(conexao, base, tabela, nivel) {
     const { esquema, nome, tipo } = tabela;
     const partes = [conexao.id, base, esquema, nome];
     const chave = chaveDoNo(...partes);
-    const linha = linhaDoBanco({ chave, nivel, nome: nomeDaTabela(tabela), desenho: tipo === 'visao' ? 'olho' : 'tabela', abrir: () => abrirTabela(conexao.id, base, tabela), menu: () => menuDaTabela(conexao, base, tabela) });
+    const linha = linhaDoBanco({ chave, nivel, nome: nomeDaTabela(tabela), desenho: tipo === 'visao' ? 'olho' : 'tabela', abrir: () => abrirTabela(conexao.id, base, tabela), noDuplo: true, menu: () => menuDaTabela(conexao, base, tabela) });
     if (!abertosNaArvore.has(chave)) {
         return [linha];
     }
     const grupos = GRUPOS_DA_TABELA.filter((g) => !g.soTabela || tipo !== 'visao').map((g) => {
         const doGrupo = chaveDoNo(...partes, g.id);
-        return [linhaDoBanco({ chave: doGrupo, nivel: nivel + 1, nome: g.nome, desenho: g.desenho, detalhe: Array.isArray(lidosDoBanco.get(doGrupo)) ? lidosDoBanco.get(doGrupo).length : '', ler: () => g.ler(conexao.id, base, tabela) }),
+        const ler = () => g.ler(conexao.id, base, tabela);
+        lerParaContar(doGrupo, ler);
+        return [linhaDoBanco({ chave: doGrupo, nivel: nivel + 1, nome: g.nome, desenho: g.desenho, entre: Array.isArray(lidosDoBanco.get(doGrupo)) ? String(lidosDoBanco.get(doGrupo).length) : '', ler }),
             ...(abertosNaArvore.has(doGrupo) ? filhosDoBanco(doGrupo, nivel + 2, (itens) => itens.map((item, i) => linhaDoBanco({ chave: `${doGrupo}/${i}`, nivel: nivel + 2, folha: true, ...g.item(item) }))) : [])];
     });
     const salvos = linhaDoBanco({ chave: chaveDoNo(...partes, 'scripts'), nivel: nivel + 1, nome: 'Scripts SQL', desenho: 'pasta', tipo: 'pasta', folha: true, abrir: () => tentar(() => abrirSalvos(conexao.id, base, `${esquema}.${nome}`)) });
@@ -165,6 +196,9 @@ function filhosDoBanco(chave, nivel, desenhar, dizerVazio = true) {
     return lido === undefined || lido === 'lendo' ? aviso('Lendo…') : lido?.erro ? aviso(lido.erro, 'com-erro') : dizerVazio && lido?.length === 0 ? aviso('Vazio') : desenhar(lido);
 }
 
+/** A quantidade aparece no grupo ainda fechado: lê assim que ele é desenhado, uma vez só. */
+const lerParaContar = (chave, ler) => lidosDoBanco.has(chave) || lerDoBanco(chave, ler);
+
 async function lerDoBanco(chave, ler) {
     lidosDoBanco.set(chave, 'lendo');
     const resposta = await ler().catch((e) => ({ erro: e.message }));
@@ -174,7 +208,7 @@ async function lerDoBanco(chave, ler) {
     }
 }
 
-function linhaDoBanco({ chave, nivel, nome, desenho, detalhe = '', ler = null, abrir, menu, folha = false, tipo = '' }) {
+function linhaDoBanco({ chave, nivel, nome, desenho, detalhe = '', ler = null, abrir, menu, folha = false, tipo = '', sigla = '', entre = '', dica = '', noDuplo = false }) {
     const aberto = abertosNaArvore.has(chave);
     const alternar = (abrirNo = !abertosNaArvore.has(chave)) => {
         noMarcado = chave;
@@ -187,13 +221,20 @@ function linhaDoBanco({ chave, nivel, nome, desenho, detalhe = '', ler = null, a
         desenharBancos();
     };
     const seta = criar('i', {}, ...(folha ? [] : [icone(aberto ? 'baixo' : 'lado')]));
-    const linha = criar('button', { className: `no-do-banco ${tipo}`, title: detalhe ? `${nome} · ${detalhe}` : nome }, seta, icone(desenho), criar('span', { textContent: nome }), criar('small', { textContent: detalhe }));
+    const linha = criar('button', { className: `no-do-banco ${tipo}`, title: dica || (detalhe ? `${nome} · ${detalhe}` : nome) }, seta, sigla ? criar('b', { className: 'sigla', textContent: sigla }) : icone(desenho), criar('span', { textContent: nome }),
+        ...(entre ? [criar('em', { className: Number(entre) >= 0 ? 'conta' : '', textContent: `(${entre})` })] : []), criar('small', { textContent: detalhe }));
     linha.dataset.no = chave;
     linha.style.setProperty('--nivel', nivel);
     linha.classList.toggle('ativo', chave === noMarcado);
     folha || linha.setAttribute('aria-expanded', aberto);
     linha.onclick = (e) => {
-        if (abrir && !seta.contains(e.target)) {
+        if (noDuplo && !seta.contains(e.target)) {
+            // um clique só escolhe a linha, sem redesenhar: o segundo precisa cair no mesmo botão. Enter (detail 0) já abre
+            noMarcado = chave;
+            $('bancos-lista').querySelector('.ativo')?.classList.remove('ativo');
+            linha.classList.add('ativo');
+            (e.detail === 0 || e.detail === 2) && abrir();
+        } else if (abrir && !seta.contains(e.target)) {
             noMarcado = chave;
             abrir();
             desenharBancos();
@@ -321,7 +362,7 @@ async function excluirConexao(item) {
     }
     await salvarSql(); // o rascunho dela não pode ser salvo depois
     fichaDaConexao?.id === item.id && fecharFichaDaConexao();
-    tabelaAberta?.id === item.id && fecharTabela();
+    [...tabelasAbertas.values()].filter((a) => a.id === item.id).forEach(fecharTabela);
     [...sqlsAbertos.values()].filter((a) => a.id === item.id).forEach(fecharSql);
     salvosAbertos?.id === item.id && fecharSalvos();
     esquecerLidos(item.id);
@@ -458,53 +499,154 @@ async function trazerDoDocker() {
 // ---------- Dados da tabela ----------
 
 function abrirTabela(id, base, tabela) {
-    tabelaAberta = { id, base, tabela, pagina: 0, resposta: null };
-    mostrarTabela();
+    const aba = { chave: `tabela-${++tabelasNovas}`, id, base, tabela, pagina: 0, resposta: null, rolagem: [0, 0] };
+    tabelasAbertas.set(aba.chave, aba);
+    mostrarTabela(true, aba);
     return lerTabela(0);
 }
 
 async function lerTabela(pagina) {
     const esta = tabelaAberta;
     const pedido = {};
-    Object.assign(esta, { pagina, pedido, resposta: null });
+    Object.assign(esta, { pagina, pedido, resposta: null, rolagem: [0, 0] });
     desenharTabela();
     const resposta = await ponte.linhasDaTabela(esta.id, esta.base, esta.tabela, pagina).catch((e) => ({ erro: e.message }));
-    if (esta === tabelaAberta && esta.pedido === pedido) {
-        esta.resposta = resposta;
-        desenharTabela();
+    if (esta.pedido === pedido) {
+        esta.resposta = resposta; // mesmo que outra aba esteja na página
+        esta === tabelaAberta && desenharTabela();
     }
 }
 
 function desenharTabela() {
-    const { id, base, tabela, pagina, resposta } = tabelaAberta;
+    const aba = tabelaAberta;
+    const { id, base, tabela, pagina, resposta, rolagem: [x, y] } = aba;
     $('tabela-nome').textContent = nomeDaTabela(tabela);
     $('tabela-onde').textContent = [conexaoDe(id)?.nome, base].filter(Boolean).join(' · ');
-    $('tabela-antes').disabled = !resposta || pagina === 0;
-    $('tabela-depois').disabled = !resposta?.temMais;
     const { erro, linhas = [], pular = 0 } = resposta ?? {};
-    $('tabela-quais').textContent = linhas.length > 0 ? `${(pular + 1).toLocaleString('pt-BR')} a ${(pular + linhas.length).toLocaleString('pt-BR')}` : '';
-    $('tabela-dados').replaceChildren(resposta === null ? criar('p', { textContent: 'Lendo…' }) : erro ? criar('p', { className: 'com-erro', textContent: erro }) : grade(resposta, pular));
+    const pronta = resposta && !erro;
+    $('tabela-dados').replaceChildren(...painelDaGrade({
+        nome: 'tabela', resultado: pronta ? resposta : null, pular,
+        aviso: resposta === null ? criar('p', { textContent: 'Lendo…' }) : erro ? criar('p', { className: 'com-erro', textContent: erro }) : null,
+        resumo: linhas.length > 0 ? `${(pular + 1).toLocaleString('pt-BR')} a ${(pular + linhas.length).toLocaleString('pt-BR')}` : '',
+        paginas: { antes: pronta && pagina > 0 ? () => lerTabela(pagina - 1) : null, depois: resposta?.temMais ? () => lerTabela(pagina + 1) : null },
+        exportar: (formato) => exportarTabela(aba, formato),
+    }));
+    $('tabela-dados').querySelector('.listagem').scrollTo(x, y); // cada aba volta onde estava
+}
+
+async function exportarTabela({ id, base, tabela }, formato) {
+    const onde = await ponte.exportarTabela(id, base, tabela, formato);
+    onde && recado(`Exportado: ${onde}`);
+}
+
+/**
+ * O Grid da IDE, o mesmo para a tabela e para o resultado do SQL: as linhas e, embaixo, o resumo, as páginas e a exportação.
+ * O que se fizer aqui vale para os dois.
+ * @param {{ nome: string, resultado: ?{ colunas?: string[], linhas?: (?string)[][] }, pular?: number, aviso?: ?Node, resumo: string,
+ *   paginas?: { antes: ?Function, depois: ?Function }, exportar: (formato: 'csv'|'xlsx') => Promise<void> }} grid
+ */
+function painelDaGrade({ nome, resultado, pular = 0, aviso = null, resumo, paginas = null, exportar }) {
+    const pagina = (qual, desenho, title, ir) => {
+        const botao = criar('button', { id: `${nome}-${qual}`, className: 'icone', title, disabled: !ir, onclick: ir }, icone(desenho));
+        botao.setAttribute('aria-label', title);
+        return botao;
+    };
+    const baixar = (textContent, formato) => criar('button', { className: 'botao', textContent, onclick: () => tentar(() => exportar(formato)) });
+    const quais = criar('p', { id: `${nome}-quais`, textContent: resumo });
+    quais.setAttribute('role', 'status');
+    return [
+        criar('div', { className: 'listagem' }, ...(aviso ? [aviso] : resultado?.colunas ? [grade(resultado, pular)] : [])),
+        criar('footer', { className: 'pe-da-grade' }, quais,
+            ...(paginas ? [pagina('antes', 'voltar', 'Linhas anteriores', paginas.antes), pagina('depois', 'lado', 'Próximas linhas', paginas.depois)] : []),
+            ...(resultado?.colunas ? [baixar('CSV', 'csv'), baixar('Excel', 'xlsx')] : [])),
+    ];
 }
 
 /** @param {{ colunas: string[], linhas: (?string)[][] }} resultado */
 function grade({ colunas, linhas }, pular = 0) {
     const cabeca = criar('tr', {}, criar('th'), ...colunas.map((c) => criar('th', { textContent: c, title: c })));
     const corpo = linhas.map((linha, i) => criar('tr', {}, criar('th', { textContent: pular + i + 1 }), ...linha.map((v) => (v === null
-        ? criar('td', { className: 'nulo', textContent: 'NULL' }) : criar('td', { textContent: v.slice(0, 300), title: v.length > 40 ? v.slice(0, 2000) : '' })))));
-    return criar('div', { className: 'grade' }, criar('table', {}, criar('thead', {}, cabeca), criar('tbody', {}, ...corpo)), ...(linhas.length === 0 ? [criar('p', { textContent: 'Nenhuma linha.' })] : []));
+        ? criar('td', { className: 'nulo', textContent: 'NULL', tabIndex: -1 }) : criar('td', { textContent: v.slice(0, 300), title: v.length > 40 ? v.slice(0, 2000) : '', tabIndex: -1 })))));
+    const tabela = criar('table', {}, criar('thead', {}, cabeca), criar('tbody', {}, ...corpo));
+    ligarCelulas(tabela, linhas);
+    return criar('div', { className: 'grade' }, tabela, ...(linhas.length === 0 ? [criar('p', { textContent: 'Nenhuma linha.' })] : []));
 }
 
-function mostrarTabela(mostrar = true) {
+/** Uma célula marcada por vez: clique ou setas escolhem, Ctrl+C copia o valor inteiro. NULL copia vazio. */
+function ligarCelulas(tabela, linhas) {
+    let marcada = null;
+    // a primeira entra na ordem do Tab: daí em diante, as setas
+    const primeira = tabela.querySelector('td');
+    primeira && (primeira.tabIndex = 0);
+    const marcar = (target) => {
+        if (target.tagName !== 'TD' || target === marcada) {
+            return;
+        }
+        // a coluna e o número da linha dela também se destacam
+        tabela.querySelectorAll('.do-marcado').forEach((c) => c.classList.remove('do-marcado'));
+        tabela.tHead.rows[0].cells[target.cellIndex].classList.add('do-marcado');
+        target.parentElement.cells[0].classList.add('do-marcado');
+        marcada?.classList.remove('marcada');
+        marcada && (marcada.tabIndex = -1);
+        primeira.tabIndex = -1;
+        marcada = target;
+        marcada.classList.add('marcada');
+        marcada.tabIndex = 0;
+    };
+    const ir = (celula) => { marcar(celula); celula.focus(); };
+    tabela.onfocusin = ({ target }) => marcar(target); // quem chega com o Tab
+    tabela.onclick = ({ target }) => target.tagName === 'TD' && ir(target);
+    tabela.onkeydown = (e) => {
+        if (e.target !== marcada) {
+            return;
+        }
+        const linha = marcada.parentElement;
+        const vizinha = { // o índice 0 de cada linha é o número dela
+            ArrowLeft: () => marcada.previousElementSibling,
+            ArrowRight: () => marcada.nextElementSibling,
+            ArrowUp: () => linha.previousElementSibling?.children[marcada.cellIndex],
+            ArrowDown: () => linha.nextElementSibling?.children[marcada.cellIndex],
+        }[e.key];
+        if (vizinha) {
+            e.preventDefault();
+            const alvo = vizinha();
+            alvo?.tagName === 'TD' && ir(alvo);
+        } else if (e.ctrlKey && e.code === 'KeyC') {
+            e.preventDefault();
+            tentar(() => navigator.clipboard.writeText(linhas[linha.sectionRowIndex][marcada.cellIndex - 1] ?? ''));
+        }
+    };
+}
+
+function mostrarTabela(mostrar = true, aba = tabelaAberta) {
     mostrar && deixarSo('tabela-pagina');
     $('tabela-pagina').hidden = !mostrar;
+    if (mostrar) {
+        tabelaAberta = aba;
+        desenharTabela();
+    }
     desenharAbas();
 }
 
-function fecharTabela() {
-    const naFrente = !$('tabela-pagina').hidden;
-    tabelaAberta = null;
-    mostrarTabela(false);
+/** Fechada a da frente, a última das outras tabelas toma o lugar. */
+function fecharTabela(aba) {
+    const naFrente = !$('tabela-pagina').hidden && aba === tabelaAberta;
+    tabelasAbertas.delete(aba.chave);
+    tabelaAberta = aba === tabelaAberta ? [...tabelasAbertas.values()].at(-1) ?? null : tabelaAberta;
+    if (naFrente && tabelaAberta) {
+        mostrarTabela();
+        return;
+    }
+    naFrente && mostrarTabela(false);
+    desenharAbas();
     naFrente && voltarDosBancos();
+}
+
+/** Duas abas da mesma tabela se distinguem pelo número. */
+function nomeDaAbaDeTabela(aba) {
+    const nome = nomeDaTabela(aba.tabela);
+    const iguais = [...tabelasAbertas.values()].filter((a) => nomeDaTabela(a.tabela) === nome);
+    return iguais.length > 1 ? `${nome} (${iguais.indexOf(aba) + 1})` : nome;
 }
 
 // ---------- SQL ----------
@@ -664,10 +806,7 @@ function abasDoResultado() {
         return aba;
     }));
     abas.setAttribute('role', 'tablist');
-    const exportar = (textContent, formato) => criar('button', { className: 'botao', textContent, onclick: () => tentar(() => exportarResultado(qual, formato)) });
-    return [abas,
-        criar('div', { className: 'listagem' }, ...(r.colunas ? [grade(r)] : [])),
-        criar('footer', {}, criar('p', { textContent: `${resumoDoResultado(r)} · ${tempo} ms` }), ...(r.colunas ? [exportar('CSV', 'csv'), exportar('Excel', 'xlsx')] : []))];
+    return [abas, ...painelDaGrade({ nome: 'sql', resultado: r, resumo: `${resumoDoResultado(r)} · ${tempo} ms`, exportar: (formato) => exportarResultado(qual, formato) })];
 }
 
 async function exportarResultado(qual, formato) {
@@ -859,7 +998,8 @@ function voltarDosBancos() {
 /** As abas da ferramenta, para o abasDaIde(). */
 const abasDosBancos = () => [
     ...(fichaDaConexao ? [{ id: 'conexao-pagina', nome: fichaDaConexao.id ? 'Editar conexão' : 'Nova conexão', desenho: 'banco', mostrar: () => mostrarFichaDaConexao(), fechar: fecharFichaDaConexao }] : []),
-    ...(tabelaAberta ? [{ id: 'tabela-pagina', nome: nomeDaTabela(tabelaAberta.tabela), desenho: 'tabela', mostrar: () => mostrarTabela(), fechar: fecharTabela }] : []),
+    // como as de SQL, dividem a mesma página
+    ...[...tabelasAbertas.values()].map((a) => ({ id: a === tabelaAberta ? 'tabela-pagina' : a.chave, nome: nomeDaAbaDeTabela(a), desenho: 'tabela', mostrar: () => mostrarTabela(true, a), fechar: () => fecharTabela(a) })),
     ...(salvosAbertos ? [{ id: 'salvos-pagina', nome: 'Scripts SQL', desenho: 'script', mostrar: () => mostrarSalvos(), fechar: fecharSalvos }] : []),
     // as abas de SQL dividem a mesma página: só a que está no editor responde por ela
     ...[...sqlsAbertos.values()].map((a) => ({ id: a === sqlAberto ? 'sql-pagina' : a.chave, nome: a.salvo || a.novo ? tituloDaAba(a) : `SQL · ${a.base || conexaoDe(a.id)?.nome}`, suja: scriptPorSalvar(a),
@@ -886,8 +1026,7 @@ function ligarBancos() {
     });
     $('con-testar').onclick = testarConexaoDaFicha;
     $('conexao-pagina').querySelector('form').onsubmit = (e) => { e.preventDefault(); $('con-salvar').disabled || salvarConexao(); };
-    $('tabela-antes').onclick = () => lerTabela(tabelaAberta.pagina - 1);
-    $('tabela-depois').onclick = () => lerTabela(tabelaAberta.pagina + 1);
+    $('tabela-dados').addEventListener('scroll', (e) => { tabelaAberta && (tabelaAberta.rolagem = [e.target.scrollLeft, e.target.scrollTop]); }, true);
     $('tabela-atualizar').onclick = () => lerTabela(tabelaAberta.pagina);
     $('tabela-sql').onclick = () => tentar(() => abrirSql(tabelaAberta.id, tabelaAberta.base));
     $('sql-titulo').onclick = () => (sqlAberto.salvo || sqlAberto.novo) && editarTitulo();

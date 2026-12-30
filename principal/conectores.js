@@ -68,6 +68,8 @@ const mysql = {
         WHERE table_schema = ${mysql.texto(base)} AND table_name = ${mysql.texto(nome)} ORDER BY index_name <> 'PRIMARY', index_name, seq_in_index`,
     estrangeiras: ({ base, nome }) => `SELECT constraint_name, column_name, IF(referenced_table_schema = table_schema, referenced_table_name, CONCAT(referenced_table_schema, '.', referenced_table_name)), referenced_column_name
         FROM information_schema.key_column_usage WHERE table_schema = ${mysql.texto(base)} AND table_name = ${mysql.texto(nome)} AND referenced_table_name IS NOT NULL ORDER BY constraint_name, ordinal_position`,
+    referencias: ({ base, nome }) => `SELECT constraint_name, column_name, IF(table_schema = referenced_table_schema, table_name, CONCAT(table_schema, '.', table_name)), referenced_column_name
+        FROM information_schema.key_column_usage WHERE referenced_table_schema = ${mysql.texto(base)} AND referenced_table_name = ${mysql.texto(nome)} ORDER BY table_schema, table_name, constraint_name, ordinal_position`,
     gatilhos: ({ base, nome }) => `SELECT trigger_name, CONCAT(action_timing, ' ', event_manipulation) FROM information_schema.triggers
         WHERE event_object_schema = ${mysql.texto(base)} AND event_object_table = ${mysql.texto(nome)} ORDER BY 1`,
     criacao: async (t, ler) => (await ler(`SHOW CREATE TABLE ${mysql.tabela(t)}`))[0][1],
@@ -128,6 +130,8 @@ const postgres = {
         WHERE i.indrelid = ${postgres.oid(t)} ORDER BY NOT i.indisprimary, 1, k`,
     estrangeiras: (t) => `SELECT r.conname, a.attname, r.confrelid::regclass::text, b.attname FROM pg_constraint r, unnest(r.conkey, r.confkey) WITH ORDINALITY u(de, para, ordem), pg_attribute a, pg_attribute b
         WHERE r.contype = 'f' AND r.conrelid = ${postgres.oid(t)} AND a.attrelid = r.conrelid AND a.attnum = u.de AND b.attrelid = r.confrelid AND b.attnum = u.para ORDER BY 1, u.ordem`,
+    referencias: (t) => `SELECT r.conname, a.attname, r.conrelid::regclass::text, b.attname FROM pg_constraint r, unnest(r.conkey, r.confkey) WITH ORDINALITY u(de, para, ordem), pg_attribute a, pg_attribute b
+        WHERE r.contype = 'f' AND r.confrelid = ${postgres.oid(t)} AND a.attrelid = r.conrelid AND a.attnum = u.de AND b.attrelid = r.confrelid AND b.attnum = u.para ORDER BY 3, 1, u.ordem`,
     gatilhos: (t) => `SELECT tgname, CASE WHEN tgtype & 2 > 0 THEN 'BEFORE' WHEN tgtype & 64 > 0 THEN 'INSTEAD OF' ELSE 'AFTER' END || ' '
         || concat_ws(' OR ', CASE WHEN tgtype & 4 > 0 THEN 'INSERT' END, CASE WHEN tgtype & 16 > 0 THEN 'UPDATE' END, CASE WHEN tgtype & 8 > 0 THEN 'DELETE' END, CASE WHEN tgtype & 32 > 0 THEN 'TRUNCATE' END)
         FROM pg_trigger WHERE tgrelid = ${postgres.oid(t)} AND NOT tgisinternal ORDER BY 1`,
@@ -234,6 +238,12 @@ const sqlserver = {
             JOIN ${b}.columns c ON c.object_id = k.parent_object_id AND c.column_id = k.parent_column_id JOIN ${b}.columns r ON r.object_id = k.referenced_object_id AND r.column_id = k.referenced_column_id
             JOIN ${b}.objects o ON o.object_id = f.referenced_object_id JOIN ${b}.schemas s ON s.schema_id = o.schema_id WHERE f.parent_object_id = ${sqlserver.oid(t)} ORDER BY f.name, k.constraint_column_id`;
     },
+    referencias: (t) => {
+        const b = `${sqlserver.nome(t.base)}.sys`;
+        return `SELECT f.name, c.name, IIF(s.name = 'dbo', '', s.name + '.') + o.name, r.name FROM ${b}.foreign_keys f JOIN ${b}.foreign_key_columns k ON k.constraint_object_id = f.object_id
+            JOIN ${b}.columns c ON c.object_id = k.parent_object_id AND c.column_id = k.parent_column_id JOIN ${b}.columns r ON r.object_id = k.referenced_object_id AND r.column_id = k.referenced_column_id
+            JOIN ${b}.objects o ON o.object_id = f.parent_object_id JOIN ${b}.schemas s ON s.schema_id = o.schema_id WHERE f.referenced_object_id = ${sqlserver.oid(t)} ORDER BY 3, f.name, k.constraint_column_id`;
+    },
     gatilhos: (t) => `SELECT name, IIF(is_instead_of_trigger = 1, 'INSTEAD OF', 'AFTER') FROM ${sqlserver.nome(t.base)}.sys.triggers WHERE parent_id = ${sqlserver.oid(t)} ORDER BY 1`,
     /** O número diz se a função devolve uma tabela. */
     rotinas: (base, tipo) => `SELECT s.name, o.name, IIF(o.type IN ('IF', 'TF'), 1, 0), '' FROM ${sqlserver.nome(base)}.sys.objects o JOIN ${sqlserver.nome(base)}.sys.schemas s ON s.schema_id = o.schema_id
@@ -338,7 +348,10 @@ const sqlite = {
     tabelas: () => "SELECT '', name, CASE type WHEN 'view' THEN 'visao' ELSE 'tabela' END FROM main.sqlite_schema WHERE type IN ('table', 'view') AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' ORDER BY 2",
     colunas: ({ nome }) => `SELECT name, type, "notnull" = 0 AND pk = 0, pk > 0 FROM pragma_table_xinfo(${sqlite.texto(nome)}, 'main') WHERE hidden <> 1 ORDER BY cid`,
     indices: ({ nome }) => `SELECT i.name, COALESCE(c.name, '(expressão)'), i."unique", i.origin = 'pk' FROM pragma_index_list(${sqlite.texto(nome)}, 'main') i, pragma_index_info(i.name, 'main') c ORDER BY i.origin <> 'pk', i.name, c.seqno`,
+    declaracao: ({ nome }) => `SELECT sql FROM main.sqlite_schema WHERE type = 'table' AND name = ${sqlite.texto(nome)} COLLATE NOCASE`,
     estrangeiras: ({ nome }) => `SELECT id, "from", "table", COALESCE("to", (SELECT name FROM pragma_table_info("table", 'main') WHERE pk = seq + 1)) FROM pragma_foreign_key_list(${sqlite.texto(nome)}, 'main') ORDER BY id, seq`,
+    referencias: ({ nome }) => `SELECT f.id, f."from", m.name, COALESCE(f."to", (SELECT name FROM pragma_table_info(f."table", 'main') WHERE pk = f.seq + 1))
+        FROM main.sqlite_schema m, pragma_foreign_key_list(m.name, 'main') f WHERE m.type = 'table' AND f."table" = ${sqlite.texto(nome)} COLLATE NOCASE ORDER BY m.name, f.id, f.seq`,
     gatilhos: ({ nome }) => `SELECT name, '' FROM main.sqlite_schema WHERE type = 'trigger' AND tbl_name = ${sqlite.texto(nome)} COLLATE NOCASE ORDER BY 1`,
     criacao: async ({ nome }, ler) => (await ler(`SELECT sql FROM main.sqlite_schema WHERE tbl_name = ${sqlite.texto(nome)} AND sql IS NOT NULL AND type <> 'trigger' ORDER BY type = 'index', name`)).map(([sql]) => sql).join(';\n'),
 

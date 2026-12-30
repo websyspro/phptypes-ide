@@ -114,37 +114,84 @@ async function testar(tela) {
 
     // Árvore
     await js(`${no('loja.sqlite')}.click()`);
-    await ate('tabelas', `Boolean(${no('livro')} && ${no('vazia')}) && !${no('bons')} && ${no('Tabelas')}.innerText.endsWith('3') && !${no('Funções')}`);
+    await ate('tabelas', `Boolean(${no('livro')} && ${no('vazia')}) && !${no('bons')} && ${no('Tabelas')}.innerText.endsWith('(3)') && !${no('Funções')}`);
     await js(`${no('Visões')}.click()`);
     await ate('visões', `Boolean(${no('bons')})`);
     await js(`${no('livro')}.querySelector('i').click()`);
-    await ate('agrupa', "[...document.querySelectorAll('.no-do-banco span')].map((s) => s.textContent).join('|').includes('livro|Campos|Índices|Chaves estrangeiras|Gatilhos|Scripts SQL|vazia|Visões|bons')");
-    await js(`${no('Campos')}.click()`);
-    await ate('colunas', `${no('titulo')}?.innerText.includes('text') && ${no('nota')}?.innerText.includes('real ?')`);
+    await ate('agrupa', "[...document.querySelectorAll('.no-do-banco span')].map((s) => s.textContent).join('|').includes('livro|Colunas|Chaves|Chaves estrangeiras|Índices|Referências|Gatilhos|Scripts SQL|vazia|Visões|bons')");
+    await ate('conta sem abrir o grupo', `${no('Colunas')}.innerText.endsWith('(3)') && ${no('Colunas')}.getAttribute('aria-expanded') === 'false'`);
+    await js(`${no('Colunas')}.click()`);
+    await ate('colunas', `${no('titulo')}?.innerText.includes('(TEXT)') && ${no('titulo')}.innerText.startsWith('A-Z') && ${no('nota')}?.innerText.startsWith('123') && ${no('nota')}.title.includes('aceita NULL') && ${no('id')}.classList.contains('coluna-chave')`);
     await js(`{ const [de, para] = [${no('loja.sqlite')}, ${no('Clientes')}]; const d = new DataTransfer(); de.dispatchEvent(new DragEvent('dragstart', { dataTransfer: d })); para.dispatchEvent(new DragEvent('drop', { dataTransfer: d, bubbles: true, cancelable: true })); }`);
     await ate('arrasta para a pasta', "conexaoDe(conexoes.find((c) => c.nome === 'loja.sqlite').dentro)?.nome === 'Clientes'");
     await assert.rejects(js("ponte.moverConexao(conexoes.find((c) => c.nome === 'Clientes').id, conexoes.find((c) => c.nome === 'Loja do Centro').id)"), /dentro dela mesma/);
 
     // Grupos e scripts
     await js(`${no('livro')}.querySelector('i').click(); ${no('item')}.querySelector('i').click()`);
-    for (const grupo of ['Índices', 'Chaves estrangeiras', 'Gatilhos']) {
+    for (const grupo of ['Chaves', 'Índices', 'Chaves estrangeiras', 'Gatilhos']) {
         await js(`${no(grupo)}.click()`);
     }
-    await ate('índices', `${no('item_livro')}?.innerText.includes('livro_id, codigo') && document.querySelector('#bancos-lista').innerText.includes('codigo · único')`);
-    await ate('chaves estrangeiras e gatilhos', `${no('livro_id → livro')}?.innerText.endsWith('id') && Boolean(${no('item_novo')})`);
+    await ate('chave primária', `Boolean(${no('ITEM_PK(id)')}) && ${no('Chaves')}.innerText.endsWith('(1)')`);
+    await js(`${no('livro')}.querySelector('i').click()`);
+    const doLivro = `[...document.querySelectorAll('.no-do-banco')].filter((l) => l.dataset.no.includes('livro'))`;
+    await js(`${doLivro}.find((l) => l.querySelector('span').textContent === 'Referências').click()`);
+    await ate('referências', `${doLivro}.some((l) => l.title === 'item.FK_item_livro_id_livro_id · livro_id → id')`);
+    await js(`${no('livro')}.querySelector('i').click()`);
+    await ate('índices', `${no('item_livro')}?.title.includes('livro_id, codigo') && [...document.querySelectorAll('.no-do-banco')].some((l) => l.title.endsWith('codigo · único'))`);
+    await ate('chaves estrangeiras e gatilhos', `${no('FK_item_livro_id_livro_id')}?.title.endsWith('livro_id → livro(id)') && Boolean(${no('item_novo')})`);
     await ate('Scripts SQL é uma pasta, sem itens dentro', `!${no('UPDATE')} && !${no('SELECT')} && !${no('Scripts SQL')}.hasAttribute('aria-expanded')`);
     await foto('103-grupos');
     await js(`${no('item')}.querySelector('i').click()`);
 
     // Dados
-    await js(`${no('livro')}.click()`);
+    await js(`${no('livro')}.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))`);
+    assert.strictEqual(await js('tabelasAbertas.size'), 0, 'um clique não abre');
+    await js(`${no('livro')}.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 }))`);
     await ate('mostra a tabela', "document.querySelectorAll('#tabela-dados tbody tr').length === 200 && $('tabela-quais').textContent === '1 a 200'");
     assert.deepStrictEqual(await js("[...document.querySelectorAll('#tabela-dados tbody tr')].slice(0, 2).map((l) => [...l.children].map((c) => c.textContent))"), [['1', '1', 'Livro 1 <b>', '4.5'], ['2', '2', 'Livro 2 <b>', 'NULL']]);
+    // Seleção de célula: clique, setas e Ctrl+C
+    await js("window.copiado = null; navigator.clipboard.writeText = async (t) => { window.copiado = t; }; 0");
+    const marcada = "[...document.querySelectorAll('#tabela-dados td.marcada')].map((c) => c.textContent).join()";
+    await js("document.querySelectorAll('#tabela-dados tbody tr')[0].children[2].click()");
+    assert.strictEqual(await js(marcada), 'Livro 1 <b>');
+    assert.strictEqual(await js("[...document.querySelectorAll('#tabela-dados .do-marcado')].map((c) => c.textContent).join()"), 'titulo,1', 'destaca a coluna e a linha');
+    const tecla = (opcoes) => js(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...${JSON.stringify(opcoes)} }))`);
+    await tecla({ key: 'ArrowDown' });
+    await tecla({ key: 'ArrowRight' });
+    assert.strictEqual(await js(marcada), 'NULL');
+    await tecla({ key: 'ArrowLeft' });
+    await tecla({ key: 'c', code: 'KeyC', ctrlKey: true });
+    await ate('copia a célula', "window.copiado === 'Livro 2 <b>'");
     await foto('101-tabela');
     await js("$('tabela-depois').click()");
     await ate('próximas', "$('tabela-quais').textContent === '201 a 400'");
     await js("$('tabela-depois').click()");
     await ate('últimas', "$('tabela-quais').textContent === '401 a 450' && $('tabela-depois').disabled");
+
+    // Cada duplo clique é uma aba nova, para comparar
+    await js(`${no('livro')}.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 }))`);
+    await ate('a segunda aba da mesma tabela', "$('tabela-quais').textContent === '1 a 200' && abasDosBancos().map((a) => a.nome).join('|') === 'livro (1)|livro (2)'");
+    await js("abasDosBancos()[0].mostrar()");
+    await ate('a primeira continua onde estava', "$('tabela-quais').textContent === '401 a 450'");
+    await js("abasDosBancos()[1].mostrar(); abasDosBancos()[1].fechar()");
+    await ate('fecha uma e mostra a outra', "!$('tabela-pagina').hidden && $('tabela-quais').textContent === '401 a 450' && abasDosBancos().map((a) => a.nome).join() === 'livro'");
+
+    // O Grid da tabela é o mesmo do SQL: exporta a tabela toda, e cada aba volta onde a rolagem estava
+    dialog.showSaveDialog = async (_, o) => ({ canceled: false, filePath: path.join(base, `tabela${path.extname(o.defaultPath)}`) });
+    await js("[...document.querySelectorAll('#tabela-dados footer .botao')].find((b) => b.textContent === 'CSV').click()");
+    await ate('exporta a tabela', "$('recados').innerText.includes('tabela.csv')");
+    assert.strictEqual(fs.readFileSync(path.join(base, 'tabela.csv'), 'utf8').trim().split('\r\n').length, 451, 'todas as linhas, e não a página');
+    await js("$('tabela-antes').click()");
+    await ate('volta uma página', "$('tabela-quais').textContent === '201 a 400'");
+    await js("document.querySelector('#tabela-dados .listagem').scrollTop = 300");
+    await pausa(200);
+    await js(`abrirSql(tabelaAberta.id, tabelaAberta.base)`);
+    await pausa(200);
+    await js("abasDosBancos().find((a) => a.nome === 'livro').mostrar()");
+    await ate('a rolagem volta', "document.querySelector('#tabela-dados .listagem').scrollTop === 300");
+    await foto('113-grid-tabela');
+    await js("$('tabela-depois').click()");
+    await ate('de volta às últimas', "$('tabela-quais').textContent === '401 a 450'");
 
     // SQL
     await js("$('tabela-sql').click()");

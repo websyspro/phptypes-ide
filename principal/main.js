@@ -338,6 +338,21 @@ function doProjeto(pasta = atual) {
 const donoDe = (caminho) => [...projetos.values()].find((p) => p.tem(caminho)) ?? doProjeto();
 const donoDoEndereco = (uri) => donoDe(fileURLToPath(uri));
 
+/** @returns {Promise<?string>} onde ficou, ou null se a pessoa desistiu */
+async function salvarPlanilha(resultado, formato, nome) {
+    const excel = formato === 'xlsx';
+    const { canceled, filePath } = await dialog.showSaveDialog(janela, {
+        title: excel ? 'Exportar para Excel' : 'Exportar para CSV',
+        defaultPath: `${String(nome).replace(/[\\/:*?"<>|\x00-\x1F]+/g, ' ').trim().slice(0, 80) || 'resultado'}.${excel ? 'xlsx' : 'csv'}`,
+        filters: [excel ? { name: 'Excel', extensions: ['xlsx'] } : { name: 'CSV', extensions: ['csv'] }],
+    });
+    if (canceled) {
+        return null;
+    }
+    await fs.promises.writeFile(filePath, excel ? planilha.xlsx(resultado) : planilha.csv(resultado));
+    return filePath;
+}
+
 const acoes = {
     inicio: () => {
         // O próprio Electron recebe a pasta da IDE como argumento; ela não é o projeto.
@@ -771,6 +786,7 @@ const acoes = {
     colunasDaTabela: (id, base, tabela) => bancos.colunas(id, base, tabela),
     indicesDaTabela: (id, base, tabela) => bancos.indices(id, base, tabela),
     estrangeirasDaTabela: (id, base, tabela) => bancos.estrangeiras(id, base, tabela),
+    referenciasDaTabela: (id, base, tabela) => bancos.referencias(id, base, tabela),
     gatilhosDaTabela: (id, base, tabela) => bancos.gatilhos(id, base, tabela),
     scriptDaTabela: (id, base, tabela, qual) => {
         if (!['select', 'insert', 'update', 'delete', 'create'].includes(qual)) {
@@ -803,20 +819,8 @@ const acoes = {
     },
     cancelarSql: (id, base) => bancos.cancelarSql(id, base),
     /** @returns {Promise<?string>} onde ficou, ou null se a pessoa desistiu */
-    exportarResultado: async (aba, qual, formato, nome) => {
-        const resultado = bancos.resultado(aba, qual);
-        const excel = formato === 'xlsx';
-        const { canceled, filePath } = await dialog.showSaveDialog(janela, {
-            title: excel ? 'Exportar para Excel' : 'Exportar para CSV',
-            defaultPath: `${String(nome).replace(/[\\/:*?"<>|\x00-\x1F]+/g, ' ').trim().slice(0, 80) || 'resultado'}.${excel ? 'xlsx' : 'csv'}`,
-            filters: [excel ? { name: 'Excel', extensions: ['xlsx'] } : { name: 'CSV', extensions: ['csv'] }],
-        });
-        if (canceled) {
-            return null;
-        }
-        await fs.promises.writeFile(filePath, excel ? planilha.xlsx(resultado) : planilha.csv(resultado));
-        return filePath;
-    },
+    exportarResultado: (aba, qual, formato, nome) => salvarPlanilha(bancos.resultado(aba, qual), formato, nome),
+    exportarTabela: async (id, base, tabela, formato) => salvarPlanilha(await bancos.tudoDaTabela(id, base, tabela), formato, tabela.nome),
     lerRotas: () => rotas.ler(),
     guardarRotas: (workspaces) => rotas.guardar(workspaces),
     /** @param {?string} qual o projeto aberto, para os endereços que começam com "/" */
