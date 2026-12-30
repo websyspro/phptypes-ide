@@ -55,7 +55,7 @@ class Bancos {
 
     /** O que a tela mostra. As senhas não vão para ela. */
     ler() {
-        return this.itens.map(({ senha, rascunhos, ...item }) => ({ ...item, temSenha: Boolean(senha) }));
+        return this.itens.map(({ senha, rascunhos, salvos, ...item }) => ({ ...item, temSenha: Boolean(senha) }));
     }
 
     conexao(id) {
@@ -83,7 +83,7 @@ class Bancos {
         const antiga = itens.find((i) => i.id === pedido.id && i.tipo === 'conexao');
         const conexao = {
             id: antiga?.id ?? randomUUID(), tipo: 'conexao', nome: textoCurto(pedido.nome, 'Dê um nome para a conexão.'), dentro: pastaExistente(itens, pedido.dentro),
-            ...conferir(pedido, antiga), rascunhos: antiga?.rascunhos ?? {},
+            ...conferir(pedido, antiga), rascunhos: antiga?.rascunhos ?? {}, salvos: antiga?.salvos ?? [],
         };
         this.itens = antiga ? itens.map((i) => (i === antiga ? conexao : i)) : [...itens, conexao];
         this.desconectar(conexao.id);
@@ -114,6 +114,39 @@ class Bancos {
 
     guardarSql(id, base, texto) {
         this.itens = this.itens.map((i) => (i.id === id && i.tipo === 'conexao' ? { ...i, rascunhos: { ...i.rascunhos, [base ?? '']: String(texto) } } : i));
+    }
+
+    // ---------- SQLs salvos ----------
+
+    /** Os de uma tabela. Os que não têm tabela aparecem em todas, para não sumirem. */
+    lerSalvos(id, base, tabela) {
+        return (this.conexao(id).salvos ?? []).filter((s) => s.base === (base ?? '') && (s.tabela ?? tabela) === tabela).sort((a, b) => a.titulo.localeCompare(b.titulo, 'pt-BR', { numeric: true }));
+    }
+
+    /** Sem salvo.id, é um novo. @returns {object} como ficou guardado */
+    guardarSalvo(id, base, { id: qual, tabela, titulo, sql }) {
+        const salvos = this.conexao(id).salvos ?? [];
+        const antigo = salvos.find((s) => s.id === qual);
+        if (qual && !antigo) {
+            throw new Error('Este SQL salvo não existe mais.');
+        }
+        const salvo = {
+            id: antigo?.id ?? randomUUID(), base: base ?? '', tabela: antigo ? antigo.tabela : tabela, titulo: textoCurto(titulo, 'Dê um título para o SQL.'),
+            sql: String(sql ?? ''),
+        };
+        if (salvo.sql.trim() === '') {
+            throw new Error('Não há SQL para salvar.');
+        }
+        this.guardarSalvos(id, antigo ? salvos.map((s) => (s === antigo ? salvo : s)) : [...salvos, salvo]);
+        return salvo;
+    }
+
+    excluirSalvo(id, qual) {
+        this.guardarSalvos(id, (this.conexao(id).salvos ?? []).filter((s) => s.id !== qual));
+    }
+
+    guardarSalvos(id, salvos) {
+        this.itens = this.itens.map((i) => (i.id === id && i.tipo === 'conexao' ? { ...i, salvos } : i));
     }
 
     // ---------- Conversa com os bancos ----------

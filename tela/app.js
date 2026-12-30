@@ -632,7 +632,7 @@ const abasDaIde = () => [
     ...(pacote ? [{ id: 'publicar', nome: nomeDoPacote(), desenho: 'publicar', mostrar: () => mostrarPacote(true), fechar: fecharPacote }] : []),
 ];
 
-const PAGINAS = ['mudanca', 'docker-pagina', 'container-pagina', 'envio-pagina', 'files-pagina', 'exec-pagina', 'imagens-pagina', 'criar-pagina', 'workspaces-pagina', 'rota-pagina', 'conexao-pagina', 'tabela-pagina', 'sql-pagina', 'composer', 'ficha', 'site', 'publicar'];
+const PAGINAS = ['mudanca', 'docker-pagina', 'container-pagina', 'envio-pagina', 'files-pagina', 'exec-pagina', 'imagens-pagina', 'criar-pagina', 'workspaces-pagina', 'rota-pagina', 'conexao-pagina', 'tabela-pagina', 'sql-pagina', 'salvos-pagina', 'composer', 'ficha', 'site', 'publicar'];
 
 /** @returns {?string} o id de uma aba da IDE, o caminho de um arquivo ou null */
 const abaNaFrente = () => PAGINAS.find((id) => !$(id).hidden) ?? ativo;

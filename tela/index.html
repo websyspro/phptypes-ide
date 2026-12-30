@@ -353,9 +353,13 @@
         <div id="tabela-dados"></div>
       </section>
       <section id="sql-pagina" class="pagina-de-dados" aria-label="SQL" hidden>
-        <header><h2>SQL</h2><small id="sql-onde"></small><button id="sql-rodar" class="botao principal" title="Ctrl+Enter"></button></header>
+        <header><h2 id="sql-titulo">SQL</h2><input id="sql-novo-titulo" aria-label="Título do script" placeholder="Título do script" maxlength="120" spellcheck="false" autocomplete="off" hidden><button id="sql-editar-titulo" class="icone" title="Editar título" aria-label="Editar título"><span data-icone="lapis"></span></button><small id="sql-onde"></small><button id="sql-rodar" class="botao principal" title="Ctrl+Enter"></button></header>
         <div id="sql-texto"></div>
         <div id="sql-resultado" role="status"></div>
+      </section>
+      <section id="salvos-pagina" class="pagina-de-dados" aria-label="Scripts SQL" hidden>
+        <header><h2>Scripts SQL</h2><small id="salvos-onde"></small><span class="barra-vertical" aria-hidden="true"></span><button id="salvos-novo" class="botao principal">Novo</button></header>
+        <div id="salvos-lista"></div>
       </section>
       <section id="docker-pagina" aria-label="Docker do projeto" hidden>
         <p id="docker-projeto"></p>
@@ -691,6 +695,7 @@
 <script src="confirmar.js"></script>
 <script src="rotas.js"></script>
 <script src="bancos.js"></script>
+<script src="sugestoes.js"></script>
 <script src="composer.js"></script>
 <script src="typescript.js"></script>
 <script src="novo.js"></script>

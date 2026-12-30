@@ -739,7 +739,7 @@ const acoes = {
         const { response } = await dialog.showMessageBox(janela, {
             type: 'question',
             message: `Excluir "${nome}"?`,
-            detail: tipo === 'pasta' ? 'As conexões e pastas de dentro dela continuam na lista.' : 'O banco de dados continua como está. A IDE esquece a senha e o SQL desta conexão.',
+            detail: tipo === 'pasta' ? 'As conexões e pastas de dentro dela continuam na lista.' : 'O banco de dados continua como está. A IDE esquece a senha, o SQL e os SQLs salvos desta conexão.',
             buttons: ['Excluir', 'Cancelar'],
             defaultId: 1,
             cancelId: 1,
@@ -783,6 +783,9 @@ const acoes = {
     linhasDaTabela: (id, base, tabela, pagina) => bancos.linhas(id, base, tabela, pagina),
     lerSql: (id, base) => bancos.lerSql(id, base),
     guardarSql: (id, base, texto) => bancos.guardarSql(id, base, texto),
+    lerSalvos: (id, base, tabela) => bancos.lerSalvos(id, base, tabela),
+    guardarSalvo: (id, base, salvo) => bancos.guardarSalvo(id, base, salvo),
+    excluirSalvo: (id, qual) => bancos.excluirSalvo(id, qual),
     /** @returns {Promise<?object>} null se a pessoa desistiu */
     rodarSql: async (id, base, sql) => {
         const perigo = perigoDe(sql);

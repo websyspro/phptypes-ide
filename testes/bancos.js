@@ -127,21 +127,13 @@ async function testar(tela) {
 
     // Grupos e scripts
     await js(`${no('livro')}.querySelector('i').click(); ${no('item')}.querySelector('i').click()`);
-    for (const grupo of ['Índices', 'Chaves estrangeiras', 'Gatilhos', 'Scripts SQL']) {
+    for (const grupo of ['Índices', 'Chaves estrangeiras', 'Gatilhos']) {
         await js(`${no(grupo)}.click()`);
     }
     await ate('índices', `${no('item_livro')}?.innerText.includes('livro_id, codigo') && document.querySelector('#bancos-lista').innerText.includes('codigo · único')`);
     await ate('chaves estrangeiras e gatilhos', `${no('livro_id → livro')}?.innerText.endsWith('id') && Boolean(${no('item_novo')})`);
-    await js(`${no('UPDATE')}.click()`);
-    await ate('abre o script', "editorDoSql?.getValue().replaceAll('\\r', '') === 'UPDATE main.\"item\"\\nSET \"livro_id\" = :livro_id,\\n    \"codigo\" = :codigo\\nWHERE \"id\" = :id;' && $('sql-rodar').textContent === 'Executar seleção'");
+    await ate('Scripts SQL é uma pasta, sem itens dentro', `!${no('UPDATE')} && !${no('SELECT')} && !${no('Scripts SQL')}.hasAttribute('aria-expanded')`);
     await foto('103-grupos');
-    await js(`${no('SELECT')}.click()`);
-    await ate('sem apagar o que estava escrito', "editorDoSql.getValue().startsWith('UPDATE') && selecaoDoSql().startsWith('SELECT') && selecaoDoSql().endsWith('LIMIT 100;')");
-    await js("$('sql-rodar').click()");
-    await ate('e executa só ele', "$('sql-resultado').innerText.includes('0 linhas') && $('sql-resultado').innerText.includes('livro_id')");
-    await js("editorDoSql.setValue('')");
-    await js(`${no('CREATE')}.click()`);
-    await ate('o CREATE traz os índices', "/^CREATE TABLE item[^]*CREATE INDEX item_livro[^]*;$/.test(editorDoSql.getValue())");
     await js(`${no('item')}.querySelector('i').click()`);
 
     // Dados
@@ -157,6 +149,26 @@ async function testar(tela) {
     // SQL
     await js("$('tabela-sql').click()");
     await ate('abre o SQL', "!$('sql-pagina').hidden && editorDoSql.hasTextFocus()");
+
+    // Sugestões e assinatura: o "|" é o cursor
+    const noCursor = (texto) => `(() => { const t = ${JSON.stringify(texto)}; editorDoSql.setValue(t.replace('|', '')); const p = editorDoSql.getModel().getPositionAt(t.indexOf('|')); editorDoSql.setPosition(p); return [editorDoSql.getModel(), p]; })()`;
+    const sugeridos = (texto) => js(`sugestoesDoSql(...${noCursor(texto)}).then((l) => l.map((i) => i.label))`);
+    const assinatura = (texto) => js(`assinaturaDoSql(...${noCursor(texto)}).then((a) => a && [a.signatures[0].label, a.activeParameter])`);
+    assert.deepStrictEqual((await sugeridos('SELECT * FROM |')).sort(), ['bons', 'item', 'livro', 'vazia']);
+    assert.deepStrictEqual(await sugeridos('SELECT l.| FROM livro l'), ['id', 'titulo', 'nota']);
+    assert.deepStrictEqual(await sugeridos('SELECT livro.|'), ['id', 'titulo', 'nota']);
+    const gerais = await sugeridos('SELECT | FROM livro');
+    assert(['titulo', 'COUNT', 'SUBSTR', 'WHERE', 'item'].every((n) => gerais.includes(n)) && !gerais.includes('ISNULL'), 'campos, funções do SQLite e palavras');
+    assert.deepStrictEqual(await assinatura("SELECT SUBSTR(titulo, 'a,b', |) FROM livro"), ['SUBSTR(texto, inicio, [quantos])', 2]);
+    assert.strictEqual(await assinatura('SELECT (1 + |'), null);
+    assert(await js("funcoesDe('sqlserver').some((f) => f.startsWith('ISNULL(')) && !funcoesDe('mysql').some((f) => f.startsWith('ISNULL('))"));
+    await js(`${noCursor('SELECT * FROM |')}; editorDoSql.trigger('teste', 'editor.action.triggerSuggest')`);
+    await ate('a lista aparece no editor', "document.querySelector('.suggest-widget.visible')?.innerText.includes('livro')");
+    await foto('110-sugestoes');
+    await js(`editorDoSql.trigger('teste', 'hideSuggestWidget'); ${noCursor('SELECT SUBSTR(titulo, |')}; editorDoSql.trigger('teste', 'editor.action.triggerParameterHints')`);
+    await ate('a assinatura aparece no editor', "document.querySelector('.parameter-hints-widget.visible')?.innerText.includes('SUBSTR')");
+    await foto('111-assinatura');
+    await js("editorDoSql.setValue('')");
     const executar = async (sql) => {
         await js(`editorDoSql.setValue(${JSON.stringify(sql)}); $('sql-rodar').click()`);
         await ate(sql.slice(0, 40), '!resultadosDoSql.get(chaveDoSql())?.rodando');
@@ -186,6 +198,63 @@ async function testar(tela) {
     await menu('loja.sqlite', 'Abrir SQL');
     await ate('o SQL fica guardado', "editorDoSql.getValue() === 'SELECT 7 AS sete'");
 
+    // Scripts SQL: os cards são de cada tabela
+    const card = (titulo) => `[...document.querySelectorAll('.salvo')].find((c) => c.querySelector('b').textContent === '${titulo}')`;
+    const botao = (titulo, texto) => js(`[...${card(titulo)}.querySelectorAll('button')].find((b) => b.title === '${texto}').click()`);
+    const scripts = async (tabela) => {
+        await js(`${no(tabela)}.getAttribute('aria-expanded') === 'true' || ${no(tabela)}.querySelector('i').click()`);
+        await ate(`os grupos de ${tabela}`, `Boolean(${no('Scripts SQL')})`);
+        await js(`${no('Scripts SQL')}.click()`);
+        await ate(`cards de ${tabela}`, `!$('salvos-pagina').hidden && $('salvos-onde').textContent.endsWith('${tabela}')`);
+    };
+    await ate('não há botão Salvar', "!$('sql-salvar') && !$('sql-titulo').classList.contains('editavel')");
+    await js(`${no('item')}.getAttribute('aria-expanded') === 'true' && ${no('item')}.querySelector('i').click()`);
+    await scripts('livro');
+    await js("$('salvos-novo').click()");
+    await ate('o Novo abre o editor vazio', "!$('sql-pagina').hidden && editorDoSql.getValue() === '' && $('sql-titulo').textContent === 'Novo script' && !$('sql-editar-titulo').hidden");
+    await js("editorDoSql.setValue('SELECT 1 AS um,\\n2 AS dois,\\n3 AS tres,\\n4 AS quatro')");
+    perguntas.length = 0;
+    await js("document.querySelector('.aba.ativa .fechar').click()");
+    await ate('pergunta antes de descartar', "$('confirmacao').open");
+    await js("$('confirmacao').close()");
+    await js("$('sql-rodar').click()");
+    await ate('executar sem título pede o nome', "!$('sql-novo-titulo').hidden && $('sql-titulo').hidden && document.activeElement === $('sql-novo-titulo')");
+    const enter = (texto) => js(`$('sql-novo-titulo').value = '${texto}'; $('sql-novo-titulo').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))`);
+    await enter('Sem relatório');
+    await ate('salva e executa na mesma aba', "$('sql-titulo').textContent === 'Sem relatório' && $('sql-resultado').innerText.includes('quatro') && sqlsAbertos.size === 2");
+    await js("editorDoSql.setValue(editorDoSql.getValue() + ' '); $('sql-rodar').click()");
+    await ate('executar de novo não duplica', "!resultadosDoSql.get(chaveDoSql())?.rodando");
+    assert.strictEqual(await js("ponte.lerSalvos(sqlAberto.id, sqlAberto.base, sqlAberto.tabela).then((l) => l.length + '|' + l[0].sql.endsWith('quatro '))"), '1|true');
+    await js("document.querySelector('.aba.ativa .fechar').click()");
+    await ate('o card está na lista', `!$('salvos-pagina').hidden && ${card('Sem relatório')}.querySelectorAll('button .desenho').length === 3 && sqlsAbertos.size === 1`);
+    await foto('105-salvos');
+    await js(`${card('Sem relatório')}.querySelector('b').click()`); // o card é o lápis
+    await ate('abre em outra aba, sem executar', "!$('sql-pagina').hidden && $('sql-titulo').textContent === 'Sem relatório' && $('sql-resultado').innerText.startsWith('O resultado') && sqlsAbertos.size === 2");
+    await scripts('livro');
+    await botao('Sem relatório', 'Executar');
+    await ate('executa na mesma aba', "$('sql-resultado').innerText.includes('quatro') && sqlsAbertos.size === 2");
+    await foto('106-executado');
+    await js("$('sql-titulo').click()"); // o título também abre a edição
+    await enter('Sem relatório 2');
+    await ate('renomeia no lugar', "!$('sql-titulo').hidden && $('sql-titulo').textContent === 'Sem relatório 2' && document.querySelector('.aba.ativa').innerText.startsWith('Sem relatório 2') ");
+    await js("$('sql-editar-titulo').click()");
+    await enter('Sem relatório');
+    await ate('e volta o nome', "$('sql-titulo').textContent === 'Sem relatório'");
+    await js("document.querySelector('.aba.ativa .fechar').click()");
+    await ate('fechar o script volta aos cards', `!$('salvos-pagina').hidden && Boolean(${card('Sem relatório')}) && document.querySelector('.aba.ativa').innerText.startsWith('Scripts SQL')`);
+    await js(`${card('Sem relatório')}.querySelector('b').click()`);
+    await ate('e ele abre de novo', "!$('sql-pagina').hidden && sqlsAbertos.size === 2");
+    await js(`${no('livro')}.querySelector('i').click()`);
+    await scripts('item');
+    await ate('a outra tabela não vê os cards', "!document.querySelector('.salvo')");
+    await js(`${no('item')}.querySelector('i').click()`);
+    await scripts('livro');
+    await botao('Sem relatório', 'Excluir');
+    await ate('pergunta no diálogo da IDE', "$('confirmacao').open");
+    await foto('107-excluir');
+    await js("$('confirmacao-ok').click()");
+    await ate('exclui o card e a aba dele', "!document.querySelector('.salvo') && sqlsAbertos.size === 1");
+
     // Functions e procedures: o SQLite não tem, então aqui o banco é de mentira
     const { Bancos } = require('../principal/bancos');
     const verdade = Object.fromEntries(['bases', 'tabelas', 'rotinas', 'parametros', 'scriptDaRotina'].map((n) => [n, Bancos.prototype[n]]));
@@ -205,6 +274,9 @@ async function testar(tela) {
     await js(`${no('somar')}.querySelector('i').click()`);
     await ate('os parâmetros', `${no('Retorna')}?.innerText.endsWith('int') && Boolean(${no('@a')})`);
     await js(`${no('somar')}.click()`);
+    await ate('abre o código', "selecaoDoSql() === '-- codigo somar'");
+    assert.deepStrictEqual(await js("(async () => { esquecerSugestoes(sqlAberto.id); editorDoSql.setValue('SELECT somar('); const m = editorDoSql.getModel(); const a = await assinaturaDoSql(m, m.getPositionAt(13)); return a.signatures[0].label; })()"), 'somar(@a int) → int');
+    await js("editorDoSql.setValue('-- codigo somar'); editorDoSql.setSelection(editorDoSql.getModel().getFullModelRange())");
     await ate('abre o código', "selecaoDoSql() === '-- codigo somar'");
     await foto('104-functions');
     await menu('somar', 'Script para executar');
@@ -226,7 +298,7 @@ async function testar(tela) {
     await menu('Clientes', 'Excluir');
     await ate('o que estava na pasta continua', `!${no('Clientes')} && Boolean(${no('loja.sqlite')} && ${no('Loja do Centro')})`);
     await menu('loja.sqlite', 'Excluir');
-    await ate('exclui a conexão e fecha as abas dela', `!${no('loja.sqlite')} && $('sql-pagina').hidden && $('tabela-pagina').hidden`);
+    await ate('exclui a conexão e fecha as abas dela', `!${no('loja.sqlite')} && !abasDosBancos().some((a) => a.nome.includes('loja.sqlite')) && ![...sqlsAbertos.values()].some((a) => !conexaoDe(a.id)) && $('tabela-pagina').hidden`);
     assert(fs.existsSync(arquivo), 'o arquivo continua');
 }
 

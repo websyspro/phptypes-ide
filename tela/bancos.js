@@ -1,5 +1,5 @@
 'use strict';
-/* global ponte, $, criar, tentar, icone, monaco, mostrarFerramenta, projeto, voltarAoArquivo, deixarSo, desenharAbas, recado, abrirMenuEm, pedirNome */
+/* global ponte, $, criar, tentar, icone, monaco, confirmar, ligarSugestoesDoSql, esquecerSugestoes, mostrarFerramenta, projeto, voltarAoArquivo, deixarSo, desenharAbas, recado, abrirMenuEm, pedirNome */
 
 const NOMES_DOS_BANCOS = { mysql: 'MySQL', postgres: 'PostgreSQL', sqlserver: 'SQL Server', sqlite: 'SQLite' };
 const PORTAS_DOS_BANCOS = { mysql: 3306, postgres: 5432, sqlserver: 1433 };
@@ -13,9 +13,13 @@ const lidosDoBanco = new Map();
 let noMarcado = null; // a linha escolhida na árvore
 let fichaDaConexao = null; // a aba da conexão: { id, dentro, dados, seguranca }
 let tabelaAberta = null; // { id, base, tabela, pagina, resposta }
-let sqlAberto = null; // { id, base }
+/** As abas de SQL: o rascunho de cada banco, os scripts novos e os salvos abertos. chave => { chave, id, base, tabela, salvo, novo, modelo, visao } */
+const sqlsAbertos = new Map();
+let sqlAberto = null; // a que está no editor
+let salvosAbertos = null; // a aba dos cards de uma tabela: { id, base, tabela, lista }
+let scriptsNovos = 0;
+let tituloEmEdicao = null; // { aba, executarDepois }
 let editorDoSql = null;
-let trocandoSql = false; // o texto está sendo trocado pela IDE
 const resultadosDoSql = new Map(); // chave => a última resposta
 let sqlPorSalvar = null; // { espera, salvar }
 
@@ -117,7 +121,7 @@ function linhasDaRotina(conexao, base, rotina, nivel) {
     }))) : [])];
 }
 
-/** O que cada tabela mostra, em grupos. Uma visão só tem os campos e os scripts. */
+/** O que cada tabela mostra, em grupos. Uma visão só tem os campos e os SQLs salvos. */
 const GRUPOS_DA_TABELA = [
     { id: 'campos', nome: 'Campos', desenho: 'coluna', ler: (...onde) => ponte.colunasDaTabela(...onde),
         item: (c) => ({ nome: c.nome, desenho: c.chave ? 'chave' : 'coluna', detalhe: c.tipo.toLowerCase() + (c.nulo ? ' ?' : '') }) },
@@ -128,7 +132,6 @@ const GRUPOS_DA_TABELA = [
     { id: 'gatilhos', nome: 'Gatilhos', desenho: 'raio', soTabela: true, ler: (...onde) => ponte.gatilhosDaTabela(...onde),
         item: (g) => ({ nome: g.nome, desenho: 'raio', detalhe: g.quando.toLowerCase() }) },
 ];
-const SCRIPTS_DA_TABELA = ['select', 'insert', 'update', 'delete', 'create'];
 
 function linhasDaTabela(conexao, base, tabela, nivel) {
     const { esquema, nome, tipo } = tabela;
@@ -143,11 +146,8 @@ function linhasDaTabela(conexao, base, tabela, nivel) {
         return [linhaDoBanco({ chave: doGrupo, nivel: nivel + 1, nome: g.nome, desenho: g.desenho, detalhe: Array.isArray(lidosDoBanco.get(doGrupo)) ? lidosDoBanco.get(doGrupo).length : '', ler: () => g.ler(conexao.id, base, tabela) }),
             ...(abertosNaArvore.has(doGrupo) ? filhosDoBanco(doGrupo, nivel + 2, (itens) => itens.map((item, i) => linhaDoBanco({ chave: `${doGrupo}/${i}`, nivel: nivel + 2, folha: true, ...g.item(item) }))) : [])];
     });
-    const dosScripts = chaveDoNo(...partes, 'scripts');
-    const scripts = SCRIPTS_DA_TABELA.filter((qual) => tipo !== 'visao' || ['select', 'create'].includes(qual)).map((qual) => linhaDoBanco({
-        chave: `${dosScripts}/${qual}`, nivel: nivel + 2, nome: qual.toUpperCase(), desenho: 'script', folha: true, abrir: () => tentar(async () => abrirScript(conexao.id, base, await ponte.scriptDaTabela(conexao.id, base, tabela, qual))),
-    }));
-    return [linha, ...grupos, linhaDoBanco({ chave: dosScripts, nivel: nivel + 1, nome: 'Scripts SQL', desenho: 'script' }), ...(abertosNaArvore.has(dosScripts) ? scripts : [])];
+    const salvos = linhaDoBanco({ chave: chaveDoNo(...partes, 'scripts'), nivel: nivel + 1, nome: 'Scripts SQL', desenho: 'pasta', tipo: 'pasta', folha: true, abrir: () => tentar(() => abrirSalvos(conexao.id, base, `${esquema}.${nome}`)) });
+    return [linha, ...grupos, salvos];
 }
 
 const nomeDaTabela = ({ esquema, nome }) => (['', 'public', 'dbo'].includes(esquema) ? nome : `${esquema}.${nome}`);
@@ -276,6 +276,7 @@ const menuDaBase = (conexao, base) => [
 
 /** O que estava aberto lá dentro fecha, porque pode ter mudado. */
 function atualizarBase(id, base) {
+    esquecerSugestoes(id);
     const chave = chaveDoNo(id, base);
     const eraAberta = abertosNaArvore.has(chave);
     for (const colecao of [lidosDoBanco, abertosNaArvore]) {
@@ -321,13 +322,15 @@ async function excluirConexao(item) {
     await salvarSql(); // o rascunho dela não pode ser salvo depois
     fichaDaConexao?.id === item.id && fecharFichaDaConexao();
     tabelaAberta?.id === item.id && fecharTabela();
-    sqlAberto?.id === item.id && fecharSql();
+    [...sqlsAbertos.values()].filter((a) => a.id === item.id).forEach(fecharSql);
+    salvosAbertos?.id === item.id && fecharSalvos();
     esquecerLidos(item.id);
     await carregarConexoes();
 }
 
 /** O que foi lido do banco pode ter mudado. */
 function esquecerLidos(id, lerDeNovo = false) {
+    esquecerSugestoes(id);
     const eraAberta = abertosNaArvore.has(chaveDoNo(id));
     for (const colecao of [lidosDoBanco, abertosNaArvore]) {
         [...colecao.keys()].filter((c) => JSON.parse(c)[0] === id).forEach((c) => colecao.delete(c));
@@ -435,10 +438,11 @@ function mostrarFichaDaConexao(mostrar = true) {
 }
 
 function fecharFichaDaConexao() {
+    const naFrente = !$('conexao-pagina').hidden;
     fichaDaConexao = null;
     $('con-senha').value = '';
     mostrarFichaDaConexao(false);
-    voltarAoArquivo();
+    naFrente && voltarDosBancos();
 }
 
 /** Os bancos que a ferramenta Docker pôs neste projeto. */
@@ -497,21 +501,45 @@ function mostrarTabela(mostrar = true) {
 }
 
 function fecharTabela() {
+    const naFrente = !$('tabela-pagina').hidden;
     tabelaAberta = null;
     mostrarTabela(false);
-    voltarAoArquivo();
+    naFrente && voltarDosBancos();
 }
 
 // ---------- SQL ----------
 
 async function abrirSql(id, base) {
-    await salvarSql();
-    const texto = await ponte.lerSql(id, base);
+    const chave = chaveDoNo(id, base);
+    if (!sqlsAbertos.has(chave)) {
+        const texto = await ponte.lerSql(id, base);
+        novaAbaDeSql({ chave, id, base, salvo: null }, texto);
+    }
+    ativarSql(sqlsAbertos.get(chave));
+}
+
+/** Cada SQL salvo tem a sua aba; pedido de novo, volta a ela. */
+function abrirSalvo(id, base, salvo) {
+    const chave = chaveDoNo(id, base, salvo.id);
+    sqlsAbertos.has(chave) || novaAbaDeSql({ chave, id, base, tabela: salvo.tabela, salvo }, salvo.sql);
+    ativarSql(sqlsAbertos.get(chave));
+}
+
+function novaAbaDeSql(aba, texto) {
+    if (!sqlsAbertos.has(aba.chave)) { // outro clique pode ter chegado antes
+        sqlsAbertos.set(aba.chave, { ...aba, modelo: monaco.editor.createModel(texto, 'sql'), visao: null });
+    }
+}
+
+function ativarSql(aba) {
     editorDoSql ??= criarEditorDoSql();
-    sqlAberto = { id, base };
-    trocandoSql = true;
-    editorDoSql.setValue(texto);
-    trocandoSql = false;
+    if (sqlAberto !== aba) {
+        salvarSql(); // a outra aba não perde o que estava por salvar
+        sqlAberto && (sqlAberto.visao = editorDoSql.saveViewState());
+        sqlAberto = aba;
+        editorDoSql.setModel(aba.modelo);
+        aba.visao && editorDoSql.restoreViewState(aba.visao);
+    }
     mostrarSql();
     editorDoSql.focus();
 }
@@ -532,19 +560,30 @@ async function abrirScript(id, base, script) {
 
 function criarEditorDoSql() {
     const novo = monaco.editor.create($('sql-texto'), {
-        language: 'sql', theme: 'phptypes', automaticLayout: true, contextmenu: false, scrollBeyondLastLine: false, minimap: { enabled: false }, lineNumbersMinChars: 3,
+        model: null, fixedOverflowWidgets: true, wordBasedSuggestions: 'off', theme: 'phptypes', automaticLayout: true, contextmenu: false, scrollBeyondLastLine: false, minimap: { enabled: false }, lineNumbersMinChars: 3,
         fontFamily: '"Cascadia Code", Consolas, monospace', fontSize: 13, stickyScroll: { enabled: false }, bracketPairColorization: { enabled: false }, ariaLabel: 'Comando SQL',
     });
+    ligarSugestoesDoSql();
     novo.onDidChangeModelContent(() => {
-        if (!trocandoSql) {
-            const { id, base } = sqlAberto;
-            clearTimeout(sqlPorSalvar?.espera);
-            const salvar = () => ponte.guardarSql(id, base, novo.getValue());
-            sqlPorSalvar = { salvar, espera: setTimeout(salvarSql, PAUSA_DO_SQL) };
-        }
+        const aba = sqlAberto;
+        clearTimeout(sqlPorSalvar?.espera);
+        sqlPorSalvar = { salvar: () => guardarTexto(aba, aba.modelo.getValue()), espera: setTimeout(salvarSql, PAUSA_DO_SQL) };
     });
     novo.onDidChangeCursorSelection(() => mostrarBotaoDoSql());
     return novo;
+}
+
+/** Um salvo apagado por inteiro fica como estava. */
+async function guardarTexto({ id, base, salvo, novo }, texto) {
+    if (novo) {
+        desenharAbas(); // só é guardado pelo botão Salvar
+    } else if (salvo === null) {
+        await ponte.guardarSql(id, base, texto);
+    } else if (texto.trim() !== '') {
+        salvo.sql = texto;
+        await ponte.guardarSalvo(id, base, salvo);
+        salvosAbertos?.id === id && salvosAbertos.base === base && await lerSalvos();
+    }
 }
 
 /** Também ao trocar de banco e ao fechar a IDE. */
@@ -556,31 +595,55 @@ async function salvarSql() {
 }
 
 const selecaoDoSql = () => editorDoSql.getModel().getValueInRange(editorDoSql.getSelection());
-const chaveDoSql = () => chaveDoNo(sqlAberto.id, sqlAberto.base);
+const chaveDoSql = () => sqlAberto.chave;
 
 function mostrarBotaoDoSql() {
+    if (!editorDoSql.getModel()) { // a aba está fechando
+        return;
+    }
     const { rodando } = resultadosDoSql.get(chaveDoSql()) ?? {};
     $('sql-rodar').textContent = rodando ? 'Cancelar' : selecaoDoSql().trim() ? 'Executar seleção' : 'Executar tudo';
     $('sql-rodar').classList.toggle('principal', !rodando);
 }
 
 async function rodarSql() {
-    const chave = chaveDoSql();
-    const { id, base } = sqlAberto;
+    const aba = sqlAberto;
+    const { id, base } = aba;
     const sql = selecaoDoSql().trim() || editorDoSql.getValue();
-    if (sql.trim() === '' || resultadosDoSql.get(chave)?.rodando) {
+    if (sql.trim() === '' || resultadosDoSql.get(aba.chave)?.rodando) {
         return;
     }
+    // o script é guardado antes de executar; um novo precisa do título para isso
+    if (aba.novo) {
+        if (!aba.titulo) {
+            return editarTitulo(true);
+        }
+        await guardarNovo(aba);
+        if (sqlAberto !== aba) {
+            return;
+        }
+    } else {
+        salvarSql();
+    }
+    const chave = aba.chave;
     const antes = resultadosDoSql.get(chave);
     resultadosDoSql.set(chave, { rodando: true });
     desenharSql();
     const resposta = await ponte.rodarSql(id, base, sql).catch((e) => ({ erro: e.message }));
+    /\b(create|alter|drop|rename)\b/i.test(sql) && esquecerSugestoes(id); // as tabelas podem ter mudado
     resposta === null && !antes ? resultadosDoSql.delete(chave) : resultadosDoSql.set(chave, resposta ?? antes); // null: a pessoa desistiu
     sqlAberto && chaveDoSql() === chave && desenharSql();
 }
 
 function desenharSql() {
-    const { id, base } = sqlAberto;
+    const { id, base, salvo } = sqlAberto;
+    const script = Boolean(salvo || sqlAberto.novo); // o rascunho do banco não é de uma tabela
+    $('sql-titulo').textContent = script ? tituloDaAba(sqlAberto) : 'SQL';
+    $('sql-titulo').hidden = tituloEmEdicao?.aba === sqlAberto;
+    $('sql-novo-titulo').hidden = !$('sql-titulo').hidden;
+    $('sql-editar-titulo').hidden = !script || $('sql-titulo').hidden;
+    $('sql-titulo').classList.toggle('editavel', script);
+    $('sql-titulo').title = script ? 'Clique para editar o título' : '';
     $('sql-onde').textContent = [conexaoDe(id)?.nome, base].filter(Boolean).join(' · ');
     mostrarBotaoDoSql();
     const { rodando, erro, cancelado, resultados = [], tempo } = resultadosDoSql.get(chaveDoSql()) ?? {};
@@ -601,19 +664,182 @@ function mostrarSql(mostrar = true) {
     mostrar && desenharSql();
 }
 
-function fecharSql() {
+function fecharSql(aba) {
     salvarSql();
-    mostrarSql(false);
-    sqlAberto = null;
+    const naFrente = aba === sqlAberto && !$('sql-pagina').hidden;
+    if (aba === sqlAberto) {
+        mostrarSql(false);
+        editorDoSql.setModel(null);
+        sqlAberto = null;
+    }
+    aba.modelo.dispose();
+    sqlsAbertos.delete(aba.chave);
+    resultadosDoSql.get(aba.chave)?.rodando || resultadosDoSql.delete(aba.chave);
     desenharAbas();
-    voltarAoArquivo();
+    naFrente && voltarDosBancos();
+}
+
+/** O X da aba: um script novo com texto pergunta antes de se perder. */
+async function pedirFechoDoSql(aba) {
+    if (!scriptPorSalvar(aba) || await confirmar({ titulo: 'Fechar sem salvar?', texto: 'O script novo ainda não foi salvo e vai se perder.', botao: 'Descartar' })) {
+        sqlsAbertos.has(aba.chave) && fecharSql(aba);
+    }
+}
+
+const scriptPorSalvar = (aba) => Boolean(aba.novo) && aba.modelo.getValue().trim() !== '';
+
+// ---------- SQLs salvos ----------
+
+async function abrirSalvos(id, base, tabela) {
+    salvosAbertos = { id, base, tabela, lista: null };
+    mostrarSalvos();
+    await lerSalvos();
+}
+
+async function lerSalvos() {
+    const esta = salvosAbertos;
+    const lista = await ponte.lerSalvos(esta.id, esta.base, esta.tabela);
+    if (esta === salvosAbertos) {
+        esta.lista = lista;
+        desenharSalvos();
+    }
+}
+
+function desenharSalvos() {
+    const { id, base, tabela, lista } = salvosAbertos;
+    $('salvos-onde').textContent = [conexaoDe(id)?.nome, base, tabela.replace(/^(main|public|dbo)?\./, '')].filter(Boolean).join(' · ');
+    $('salvos-lista').replaceChildren(...(lista === null ? [criar('p', { textContent: 'Lendo…' })] : lista.length === 0
+        ? [criar('p', { textContent: 'Nenhum script nesta tabela. Clique em Novo para criar o primeiro.' })] : lista.map((s) => cardDoSql(id, base, s))));
+}
+
+function cardDoSql(id, base, salvo) {
+    const botao = (dica, desenho, fazer, classe = '') => {
+        const b = criar('button', { className: `icone ${classe}`, title: dica, onclick: () => tentar(fazer) }, icone(desenho));
+        b.setAttribute('aria-label', `${dica} ${salvo.titulo}`);
+        return b;
+    };
+    // o clique no card é o mesmo do lápis; o teclado usa o botão
+    const editar = (e) => e.target.closest('button') || tentar(() => abrirSalvo(id, base, salvo));
+    return criar('article', { className: 'salvo', onclick: editar },
+        icone('banco'),
+        criar('b', { textContent: salvo.titulo, title: salvo.titulo }),
+        criar('div', {},
+            botao('Editar', 'lapis', () => abrirSalvo(id, base, salvo)),
+            botao('Executar', 'rodar', () => executarSalvo(id, base, salvo), 'executar'),
+            botao('Excluir', 'lixeira', () => excluirSalvo(id, base, salvo), 'excluir')));
+}
+
+/** Executa o SQL inteiro, mesmo que a aba já estivesse com um trecho selecionado. */
+function executarSalvo(id, base, salvo) {
+    abrirSalvo(id, base, salvo);
+    editorDoSql.setPosition({ lineNumber: 1, column: 1 });
+    return rodarSql();
+}
+
+async function excluirSalvo(id, base, salvo) {
+    if (!await confirmar({ titulo: `Excluir "${salvo.titulo}"?`, texto: 'O SQL salvo sai da lista. O banco de dados continua como está.', botao: 'Excluir' })) {
+        return;
+    }
+    const aba = sqlsAbertos.get(chaveDoNo(id, base, salvo.id));
+    if (aba) {
+        await salvarSql(); // nada dela fica por salvar depois
+        fecharSql(aba);
+    }
+    await ponte.excluirSalvo(id, salvo.id);
+    salvosAbertos && await lerSalvos();
+}
+
+const tituloDaAba = (aba) => aba.salvo?.titulo ?? aba.titulo ?? 'Novo script';
+
+/** O título vira uma caixa de texto no mesmo lugar. executarDepois: o Executar parou por falta dele. */
+function editarTitulo(executarDepois = false) {
+    tituloEmEdicao = { aba: sqlAberto, executarDepois };
+    desenharSql();
+    $('sql-novo-titulo').value = sqlAberto.salvo?.titulo ?? sqlAberto.titulo ?? '';
+    $('sql-novo-titulo').focus();
+    $('sql-novo-titulo').select();
+}
+
+/** Enter ou clicar fora confirma; Esc ou em branco fica como estava. */
+async function terminarTitulo(confirmado, peloEnter = false) {
+    if (tituloEmEdicao === null) {
+        return;
+    }
+    const { aba, executarDepois } = tituloEmEdicao;
+    const titulo = $('sql-novo-titulo').value.trim();
+    tituloEmEdicao = null;
+    if (confirmado && titulo !== '') {
+        if (aba.salvo) {
+            aba.salvo.titulo = titulo;
+            await ponte.guardarSalvo(aba.id, aba.base, aba.salvo);
+            salvosAbertos?.id === aba.id && salvosAbertos.base === aba.base && await lerSalvos();
+        } else {
+            aba.titulo = titulo;
+            aba.modelo.getValue().trim() === '' || await guardarNovo(aba);
+        }
+    }
+    desenharAbas();
+    sqlAberto === aba && desenharSql();
+    if (peloEnter && sqlAberto === aba) {
+        editorDoSql.focus();
+        executarDepois && titulo !== '' && await rodarSql();
+    }
+}
+
+/** O script novo passa a ser um salvo, na mesma aba. Dois pedidos juntos guardam uma vez só. */
+function guardarNovo(aba) {
+    if (!aba.novo) {
+        return Promise.resolve();
+    }
+    aba.guardando ??= (async () => {
+        const salvo = await ponte.guardarSalvo(aba.id, aba.base, { tabela: aba.tabela, titulo: aba.titulo, sql: aba.modelo.getValue() });
+        sqlsAbertos.delete(aba.chave);
+        Object.assign(aba, { chave: chaveDoNo(aba.id, aba.base, salvo.id), salvo, novo: false });
+        sqlsAbertos.set(aba.chave, aba);
+        desenharAbas();
+        sqlAberto === aba && desenharSql();
+        salvosAbertos?.id === aba.id && salvosAbertos.base === aba.base && await lerSalvos();
+    })().finally(() => { aba.guardando = null; });
+    return aba.guardando;
+}
+
+/** Uma aba com o editor vazio, para a tabela dos cards. */
+function novoScript() {
+    const { id, base, tabela } = salvosAbertos;
+    const chave = chaveDoNo(id, base, tabela, 'novo', ++scriptsNovos);
+    novaAbaDeSql({ chave, id, base, tabela, salvo: null, novo: true }, '');
+    ativarSql(sqlsAbertos.get(chave));
+}
+
+function mostrarSalvos(mostrar = true) {
+    mostrar && deixarSo('salvos-pagina');
+    $('salvos-pagina').hidden = !mostrar;
+    desenharAbas();
+    mostrar && desenharSalvos();
+}
+
+function fecharSalvos() {
+    const naFrente = !$('salvos-pagina').hidden;
+    salvosAbertos = null;
+    mostrarSalvos(false);
+    naFrente && voltarDosBancos();
+}
+
+/** Fechada a da frente, outra da ferramenta aparece, os cards primeiro: sem isso a tela ficava vazia. */
+function voltarDosBancos() {
+    const abas = abasDosBancos();
+    const proxima = abas.find((a) => a.id === 'salvos-pagina') ?? abas.at(-1);
+    proxima ? proxima.mostrar() : voltarAoArquivo();
 }
 
 /** As abas da ferramenta, para o abasDaIde(). */
 const abasDosBancos = () => [
     ...(fichaDaConexao ? [{ id: 'conexao-pagina', nome: fichaDaConexao.id ? 'Editar conexão' : 'Nova conexão', desenho: 'banco', mostrar: () => mostrarFichaDaConexao(), fechar: fecharFichaDaConexao }] : []),
     ...(tabelaAberta ? [{ id: 'tabela-pagina', nome: nomeDaTabela(tabelaAberta.tabela), desenho: 'tabela', mostrar: () => mostrarTabela(), fechar: fecharTabela }] : []),
-    ...(sqlAberto ? [{ id: 'sql-pagina', nome: `SQL · ${sqlAberto.base || conexaoDe(sqlAberto.id)?.nome}`, desenho: 'banco', mostrar: () => mostrarSql(), fechar: fecharSql }] : []),
+    ...(salvosAbertos ? [{ id: 'salvos-pagina', nome: 'Scripts SQL', desenho: 'script', mostrar: () => mostrarSalvos(), fechar: fecharSalvos }] : []),
+    // as abas de SQL dividem a mesma página: só a que está no editor responde por ela
+    ...[...sqlsAbertos.values()].map((a) => ({ id: a === sqlAberto ? 'sql-pagina' : a.chave, nome: a.salvo || a.novo ? tituloDaAba(a) : `SQL · ${a.base || conexaoDe(a.id)?.nome}`, suja: scriptPorSalvar(a),
+        desenho: a.salvo || a.novo ? 'script' : 'banco', mostrar: () => ativarSql(a), fechar: () => pedirFechoDoSql(a) })),
 ];
 
 function ligarBancos() {
@@ -640,6 +866,17 @@ function ligarBancos() {
     $('tabela-depois').onclick = () => lerTabela(tabelaAberta.pagina + 1);
     $('tabela-atualizar').onclick = () => lerTabela(tabelaAberta.pagina);
     $('tabela-sql').onclick = () => tentar(() => abrirSql(tabelaAberta.id, tabelaAberta.base));
+    $('sql-titulo').onclick = () => (sqlAberto.salvo || sqlAberto.novo) && editarTitulo();
+    $('sql-editar-titulo').onclick = () => editarTitulo();
+    $('sql-novo-titulo').onblur = () => tentar(() => terminarTitulo(true));
+    $('sql-novo-titulo').onkeydown = (e) => {
+        e.stopPropagation();
+        if (e.key === 'Enter' || e.key === 'Escape') {
+            e.preventDefault();
+            tentar(() => terminarTitulo(e.key === 'Enter', e.key === 'Enter'));
+        }
+    };
+    $('salvos-novo').onclick = novoScript;
     $('sql-rodar').onclick = () => tentar(() => (resultadosDoSql.get(chaveDoSql())?.rodando ? ponte.cancelarSql(sqlAberto.id, sqlAberto.base) : rodarSql()));
     // Só nesta página: no editor, o Ctrl+Enter abre uma linha.
     $('sql-pagina').addEventListener('keydown', (e) => {
