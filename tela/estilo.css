@@ -551,8 +551,8 @@ kbd { font: inherit; }
 .grupo-docker.aberto h2 .desenho { rotate: 90deg; }
 /* de 0fr a 1fr, a altura acompanha o conteúdo sem ninguém medir nada */
 .dobra { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows .22s ease, visibility .22s; }
-/* a lista fica um tom abaixo do nome do grupo, como que rebaixada */
-.dobra > div { min-height: 0; overflow: hidden; background: #181818; box-shadow: inset 0 5px 9px -3px rgb(0 0 0 / .55), inset 0 -3px 6px -3px rgb(0 0 0 / .3); }
+/* a lista tem a mesma cor do painel: acompanha a paleta escolhida */
+.dobra > div { min-height: 0; overflow: hidden; }
 .grupo-docker.aberto .dobra { grid-template-rows: 1fr; visibility: visible; }
 @media (prefers-reduced-motion: reduce) { .dobra, .grupo-docker h2 .desenho { transition: none; } }
 .container .icone .desenho { width: 20px; height: 20px; stroke-width: 2.4; }
