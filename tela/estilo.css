@@ -675,10 +675,21 @@ kbd { font: inherit; }
 /* o Grid: o mesmo na tabela e no resultado do SQL */
 .listagem { flex: 1; min-height: 0; overflow: auto; }
 .listagem .grade { margin: 0; }
-.pe-da-grade { display: flex; flex: none; align-items: center; gap: 8px; min-height: 42px; border-top: 1px solid var(--linha); }
-.pagina-de-dados .pe-da-grade p { flex: 1; min-width: 0; margin: 0; }
-.pe-da-grade .botao { background: var(--realce); }
-.pe-da-grade .icone:disabled { opacity: .35; cursor: default; }
+.pe-da-grade { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 4px 0; min-height: 42px; padding: 4px 0; border-top: 1px solid var(--linha); }
+.pagina-de-dados .pe-da-grade p { margin: 0; padding: 0 6px; white-space: nowrap; }
+.pe-da-grade p:empty { display: none; }
+.pe-da-grade .pendentes { color: var(--amarelo); }
+.pe-da-grade .grupo { display: flex; align-items: center; gap: 2px; padding: 0 6px; border-right: 1px solid var(--linha); }
+.pe-da-grade .grupo:first-child { padding-left: 0; }
+.pe-da-grade button { height: 28px; border-radius: 6px; }
+.pe-da-grade .com-texto { display: flex; align-items: center; gap: 5px; padding: 0 8px; }
+.pe-da-grade button:hover:enabled { background: var(--realce); }
+.pe-da-grade button:disabled, .pe-da-grade input:disabled { opacity: .35; cursor: default; }
+.pe-da-grade input { width: 62px; height: 26px; padding: 0 6px; font: inherit; color: inherit; background: var(--fundo); border: 1px solid var(--contorno); border-radius: 6px; }
+.grade td.mudada { background: #e5c07b26; }
+.grade tr.nova td { background: #7ec69926; }
+.grade tr.excluida td { color: var(--vermelho); text-decoration: line-through; background: #f0787a1f; }
+.grade td textarea { display: block; width: 100%; min-width: 120px; padding: 0; font: inherit; color: inherit; background: none; border: 0; outline: 0; resize: none; white-space: pre; }
 .grade { width: max-content; min-width: 100%; margin-bottom: 14px; }
 .grade table { border-spacing: 0; font: 12px/1.5 "Cascadia Code", Consolas, monospace; }
 .grade :is(th, td) { max-width: 340px; padding: 4px 10px; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; border: solid var(--linha); border-width: 0 1px 1px 0; }
@@ -717,7 +728,7 @@ kbd { font: inherit; }
 #confirmacao form { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 22px 22px 18px; text-align: center; }
 #confirmacao form > .desenho { box-sizing: border-box; width: 44px; height: 44px; padding: 11px; color: var(--vermelho); background: #f0787a1f; border-radius: 50%; }
 #confirmacao h2 { margin: 0; font-size: 15px; line-height: 1.4; overflow-wrap: anywhere; }
-#confirmacao p { margin: 0; color: var(--fraco); line-height: 1.5; }
+#confirmacao p { max-height: 40vh; margin: 0; overflow: auto; color: var(--fraco); line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; }
 #confirmacao div { display: flex; gap: 8px; width: 100%; margin-top: 10px; }
 #confirmacao .botao { flex: 1; justify-content: center; height: 32px; border: 1px solid var(--linha); }
 #confirmacao .perigo { color: #2a0d0e; background: var(--vermelho); border-color: var(--vermelho); font-weight: 600; }

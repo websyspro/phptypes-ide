@@ -163,26 +163,120 @@ async function testar(tela) {
     await tecla({ key: 'c', code: 'KeyC', ctrlKey: true });
     await ate('copia a célula', "window.copiado === 'Livro 2 <b>'");
     await foto('101-tabela');
-    await js("$('tabela-depois').click()");
-    await ate('próximas', "$('tabela-quais').textContent === '201 a 400'");
-    await js("$('tabela-depois').click()");
-    await ate('últimas', "$('tabela-quais').textContent === '401 a 450' && $('tabela-depois').disabled");
+
+    // Edição no Grid: fica na tela até Salvar, que mostra o UPDATE antes
+    const celula = (linha, coluna) => `document.querySelectorAll('#tabela-dados tbody tr')[${linha}].children[${coluna}]`;
+    const digitar = async (linha, coluna, valor, tecla = 'Enter') => {
+        await js(`${celula(linha, coluna)}.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`);
+        await js(`{ const t = ${celula(linha, coluna)}.querySelector('textarea'); t.value = ${JSON.stringify(valor)}; t.dispatchEvent(new KeyboardEvent('keydown', { key: '${tecla}', bubbles: true, cancelable: true })); }`);
+    };
+    const noBanco = async () => (await js("ponte.linhasDaTabela(tabelaAberta.id, tabelaAberta.base, tabelaAberta.tabela, 0).then((r) => r.linhas.slice(0, 2))"));
+    const antes = await noBanco();
+    await digitar(0, 2, 'desisti', 'Escape');
+    assert.strictEqual(await js('tabelaAberta.mudancas.size'), 0, 'Esc desiste');
+    await digitar(0, 2, "D'Ávila; DROP TABLE livro");
+    await digitar(1, 3, '3.5');
+    assert.deepStrictEqual(await js("[$('tabela-pendentes').textContent, $('tabela-depois').disabled, $('tabela-atualizar').disabled, abasDosBancos()[0].suja]"), ['2 mudanças por gravar', false, true, true]);
+    assert.deepStrictEqual(await noBanco(), antes, 'nada gravado antes de Salvar');
+    await foto('114-editando');
+    await js("$('tabela-salvar').click()");
+    await ate('mostra o UPDATE', "$('confirmacao').open && $('confirmacao-texto').textContent.includes('UPDATE main.\"livro\" SET \"titulo\" = ')");
+    await foto('115-gravar');
+    await js("$('confirmacao-ok').click()");
+    await ate('gravou', "$('recados').innerText.includes('Gravado: 2 linhas') && tabelaAberta.resposta?.linhas[0][1] === \"D'Ávila; DROP TABLE livro\"");
+    assert.deepStrictEqual((await noBanco()).map((l) => [l[1], l[2]]), [["D'Ávila; DROP TABLE livro", antes[0][2]], [antes[1][1], '3.5']]);
+    // um que falha (titulo é NOT NULL) não deixa o outro gravado
+    await digitar(1, 2, 'não fica');
+    await js(`${celula(0, 2)}.click(); document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', ctrlKey: true, bubbles: true, cancelable: true }))`);
+    await js("$('tabela-salvar').click()");
+    await ate('pede para gravar', "$('confirmacao').open");
+    await js("$('confirmacao-ok').click()");
+    await ate('recusa', "$('recados').innerText.includes('NOT NULL')");
+    assert.strictEqual((await noBanco())[1][1], antes[1][1], 'tudo ou nada');
+    await js("$('tabela-descartar').click()");
+    assert.strictEqual(await js('tabelaAberta.mudancas.size'), 0);
+    // volta ao que era, para o resto do teste
+    await digitar(0, 2, antes[0][1]);
+    await js(`${celula(1, 3)}.click(); document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', ctrlKey: true, bubbles: true, cancelable: true }))`);
+    await js("$('tabela-salvar').click()");
+    await ate('pede de novo', "$('confirmacao').open");
+    await js("$('confirmacao-ok').click()");
+    await ate('restaurado', "tabelaAberta.mudancas.size === 0 && tabelaAberta.resposta?.linhas[1][2] === null && tabelaAberta.resposta.linhas[0][1] === 'Livro 1 <b>'");
+
+    // A barra: duplicar, nova linha, excluir, contar, última e tamanho da página
+    const gravar = async (nome) => {
+        await js("$('tabela-salvar').click()");
+        await ate(`confirma ${nome}`, "$('confirmacao').open");
+        await js("$('confirmacao-ok').click()");
+        await ate(nome, "pendentes(tabelaAberta) === 0 && Boolean(tabelaAberta.resposta)");
+    };
+    const total = async () => { await js("$('tabela-contar').click()"); await ate('conta', "$('tabela-total').textContent !== ''"); return js("$('tabela-total').textContent"); };
+    await js(`${celula(0, 2)}.click(); $('tabela-duplicar').click()`);
+    assert.deepStrictEqual(await js("[...document.querySelector('#tabela-dados tr.nova').children].map((c) => c.textContent)"), ['+', '', 'Livro 1 <b>', '4.5'], 'sem a chave');
+    await js("$('tabela-incluir').click(); $('tabela-excluir').click()");
+    assert.strictEqual(await js('tabelaAberta.novas.length'), 1, 'excluir uma nova só a tira');
+    await gravar('duplicou');
+    assert.strictEqual(await total(), 'de 451');
+    // As setas: o fim da página, o da seguinte, um para cada lado e o primeiro
+    const linhaMarcada = "document.querySelector('#tabela-dados td.marcada')?.parentElement.sectionRowIndex + 1";
+    const seta = async (qual, linha) => { await js(`$('tabela-${qual}').click()`); await ate(`${qual} leva à ${linha}`, `${linhaMarcada} === ${linha}`); };
+    await js(`${celula(101, 2)}.click()`);
+    await seta('ultima', 200);
+    await seta('ultima', 400);
+    await seta('depois', 401);
+    await seta('antes', 400);
+    await seta('primeira', 1);
+    await seta('antes', 1);
+    await seta('depois', 2);
+    await seta('ultima', 200);
+    await seta('ultima', 400);
+    await seta('ultima', 451);
+    await seta('depois', 451);
+    assert.strictEqual(await js("$('tabela-quais').textContent"), '1 a 451');
+    await js(`${celula(450, 2)}.click(); $('tabela-excluir').click()`);
+    assert.deepStrictEqual(await js("[document.querySelectorAll('#tabela-dados tr.excluida').length, $('tabela-pendentes').textContent, $('tabela-atualizar').disabled]"), [1, '1 mudança por gravar', true]);
+    await gravar('excluiu');
+    await ate('lê de novo até onde estava', "$('tabela-quais').textContent === '1 a 450'");
+    assert.strictEqual(await total(), 'de 450');
+    await js("$('tabela-tamanho').value = 100; $('tabela-tamanho').dispatchEvent(new Event('change'))");
+    await ate('100 por página', "$('tabela-quais').textContent === '1 a 100'");
+    await js("$('tabela-tamanho').value = 200; $('tabela-tamanho').dispatchEvent(new Event('change'))");
+    await ate('200 de novo', "$('tabela-quais').textContent === '1 a 200'");
+    await js(`${celula(0, 2)}.click()`);
+    await foto('116-barra');
+    // No fim da rolagem entram as próximas linhas, sem perder a marcada
+    const aoFim = (qual) => js(`{ const l = document.querySelector('#${qual} .listagem'); l.scrollTop = l.scrollHeight; }`);
+    await aoFim('tabela-dados');
+    await ate('avança sozinho', "$('tabela-quais').textContent === '1 a 400'");
+    assert.deepStrictEqual(await js("[document.querySelectorAll('#tabela-dados tbody tr').length, document.querySelector('#tabela-dados td.marcada').textContent, document.querySelector('#tabela-dados tbody tr:last-child th').textContent]"), [400, 'Livro 1 <b>', '400']);
+    await aoFim('tabela-dados');
+    await ate('até a última', "$('tabela-quais').textContent === '1 a 450'");
+    // Gravar lê de novo até onde já se estava
+    await js(`${celula(420, 2)}.click(); $('tabela-duplicar').click()`);
+    await gravar('duplicou lá embaixo');
+    await ate('continua com todas', "$('tabela-quais').textContent === '1 a 451'");
+    await js(`${celula(450, 2)}.click(); $('tabela-excluir').click()`);
+    await gravar('excluiu lá embaixo');
+    await ate('450 de novo', "$('tabela-quais').textContent === '1 a 450'");
+    await js("$('tabela-atualizar').click()");
+    await ate('atualizar volta ao começo', "$('tabela-quais').textContent === '1 a 200'");
+
+    await aoFim('tabela-dados');
+    await ate('próximas', "$('tabela-quais').textContent === '1 a 400'");
 
     // Cada duplo clique é uma aba nova, para comparar
     await js(`${no('livro')}.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 }))`);
     await ate('a segunda aba da mesma tabela', "$('tabela-quais').textContent === '1 a 200' && abasDosBancos().map((a) => a.nome).join('|') === 'livro (1)|livro (2)'");
     await js("abasDosBancos()[0].mostrar()");
-    await ate('a primeira continua onde estava', "$('tabela-quais').textContent === '401 a 450'");
+    await ate('a primeira continua onde estava', "$('tabela-quais').textContent === '1 a 400'");
     await js("abasDosBancos()[1].mostrar(); abasDosBancos()[1].fechar()");
-    await ate('fecha uma e mostra a outra', "!$('tabela-pagina').hidden && $('tabela-quais').textContent === '401 a 450' && abasDosBancos().map((a) => a.nome).join() === 'livro'");
+    await ate('fecha uma e mostra a outra', "!$('tabela-pagina').hidden && $('tabela-quais').textContent === '1 a 400' && abasDosBancos().map((a) => a.nome).join() === 'livro'");
 
     // O Grid da tabela é o mesmo do SQL: exporta a tabela toda, e cada aba volta onde a rolagem estava
     dialog.showSaveDialog = async (_, o) => ({ canceled: false, filePath: path.join(base, `tabela${path.extname(o.defaultPath)}`) });
-    await js("[...document.querySelectorAll('#tabela-dados footer .botao')].find((b) => b.textContent === 'CSV').click()");
+    await js("$('tabela-exportar').click(); [...$('menu').querySelectorAll('button')].find((b) => b.textContent.startsWith('CSV')).click()");
     await ate('exporta a tabela', "$('recados').innerText.includes('tabela.csv')");
     assert.strictEqual(fs.readFileSync(path.join(base, 'tabela.csv'), 'utf8').trim().split('\r\n').length, 451, 'todas as linhas, e não a página');
-    await js("$('tabela-antes').click()");
-    await ate('volta uma página', "$('tabela-quais').textContent === '201 a 400'");
     await js("document.querySelector('#tabela-dados .listagem').scrollTop = 300");
     await pausa(200);
     await js(`abrirSql(tabelaAberta.id, tabelaAberta.base)`);
@@ -190,8 +284,6 @@ async function testar(tela) {
     await js("abasDosBancos().find((a) => a.nome === 'livro').mostrar()");
     await ate('a rolagem volta', "document.querySelector('#tabela-dados .listagem').scrollTop === 300");
     await foto('113-grid-tabela');
-    await js("$('tabela-depois').click()");
-    await ate('de volta às últimas', "$('tabela-quais').textContent === '401 a 450'");
 
     // SQL
     await js("$('tabela-sql').click()");
@@ -223,15 +315,17 @@ async function testar(tela) {
     };
     assert.match(await executar("SELECT count(*) AS total FROM livro; INSERT INTO vazia VALUES (1), (2)"), /Resultado 1[^]*Resultado 2[^]*total[^]*450[^]*1 linha/);
     await js("document.querySelectorAll('.abas-do-resultado button')[1].click()");
-    await ate('a segunda aba, sem exportar', "$('sql-resultado').innerText.includes('Feito: 2 linhas') && !$('sql-resultado').querySelector('footer .botao')");
+    await ate('a segunda aba, sem exportar', "$('sql-resultado').innerText.includes('Feito: 2 linhas') && $('sql-exportar') === null || $('sql-exportar').disabled");
 
     // Exportar: o arquivo leva todas as linhas, e não só as da tela
     const exportado = path.join(base, 'saida');
     dialog.showSaveDialog = async (_, o) => ({ canceled: false, filePath: `${exportado}${path.extname(o.defaultPath)}` });
     await executar("WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM n WHERE x < 1500) SELECT x, 'João; \"a\"' AS nome, '007' AS cod, '=1+1' AS f, NULL AS vazio FROM n");
     await foto('112-exportar');
+    await aoFim('sql-resultado');
+    await ate('o resultado também avança', "$('sql-quais').textContent === '1.500 linhas' && document.querySelectorAll('#sql-resultado tbody tr').length === 1500");
     for (const [texto, fim] of [['CSV', 'csv'], ['Excel', 'xlsx']]) {
-        await js(`[...document.querySelectorAll('#sql-resultado footer .botao')].find((b) => b.textContent === '${texto}').click()`);
+        await js(`$('sql-exportar').click(); [...$('menu').querySelectorAll('button')].find((b) => b.textContent.startsWith('${texto}')).click()`);
         await ate(`exporta ${texto}`, `$('recados').innerText.includes('saida.${fim}')`);
     }
     const linhas = fs.readFileSync(`${exportado}.csv`, 'utf8').split('\r\n');

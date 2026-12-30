@@ -1,17 +1,18 @@
 'use strict';
-/* global $ */
+/* global $, icone */
 /* exported confirmar */
 
 /**
  * Pergunta antes de uma ação sem volta, em um diálogo da própria IDE.
- * @param {{ titulo: string, texto: string, botao: string }} pergunta
+ * @param {{ titulo: string, texto: string, botao: string, desenho?: string }} pergunta
  * @returns {Promise<boolean>} false em Cancelar, em Esc e no clique fora
  */
-function confirmar({ titulo, texto, botao }) {
+function confirmar({ titulo, texto, botao, desenho = 'lixeira' }) {
     const dialogo = $('confirmacao');
     if (dialogo.open) { // uma pergunta por vez
         return Promise.resolve(false);
     }
+    dialogo.querySelector('form > .desenho').replaceWith(icone(desenho));
     $('confirmacao-titulo').textContent = titulo;
     $('confirmacao-texto').textContent = texto;
     $('confirmacao-ok').textContent = botao;

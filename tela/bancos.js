@@ -499,39 +499,238 @@ async function trazerDoDocker() {
 // ---------- Dados da tabela ----------
 
 function abrirTabela(id, base, tabela) {
-    const aba = { chave: `tabela-${++tabelasNovas}`, id, base, tabela, pagina: 0, resposta: null, rolagem: [0, 0] };
+    const aba = { chave: `tabela-${++tabelasNovas}`, id, base, tabela, resposta: null, rolagem: [0, 0] };
     tabelasAbertas.set(aba.chave, aba);
     mostrarTabela(true, aba);
-    return lerTabela(0);
+    return lerTabela(aba);
 }
 
-async function lerTabela(pagina) {
-    const esta = tabelaAberta;
+const tamanhoDaPagina = () => Number(localStorage.getItem('linhas-por-pagina')) || 200;
+
+async function lerTabela(esta, rolagem = [0, 0], ate = 0) {
     const pedido = {};
-    Object.assign(esta, { pagina, pedido, resposta: null, rolagem: [0, 0] });
-    desenharTabela();
-    const resposta = await ponte.linhasDaTabela(esta.id, esta.base, esta.tabela, pagina).catch((e) => ({ erro: e.message }));
+    Object.assign(esta, { pedido, resposta: null, rolagem, edicao: null, mudancas: new Map(), excluidas: new Set(), novas: [], total: null });
+    esta === tabelaAberta && desenharTabela();
+    const antes = performance.now();
+    const porVez = tamanhoDaPagina();
+    const [resposta, colunas] = await Promise.all([ponte.linhasDaTabela(esta.id, esta.base, esta.tabela, 0, porVez),
+        esta.tabela.tipo === 'visao' ? [] : ponte.colunasDaTabela(esta.id, esta.base, esta.tabela)]).catch((e) => [{ erro: e.message }, []]);
+    esta.porVez = porVez; // as próximas vêm do mesmo tamanho, mesmo que outra aba mude o dela
+    while (esta.pedido === pedido && resposta.temMais && resposta.linhas.length < ate) {
+        await juntarMais(resposta, () => maisDaTabela(esta, resposta)).catch((e) => { resposta.temMais = false; recado(e.message); });
+    }
     if (esta.pedido === pedido) {
+        esta.tempo = Math.round(performance.now() - antes);
+        esta.edicao = resposta.erro ? null : edicaoDe(esta, resposta, colunas);
         esta.resposta = resposta; // mesmo que outra aba esteja na página
         esta === tabelaAberta && desenharTabela();
     }
 }
 
+const maisDaTabela = (aba, { linhas }) => ponte.linhasDaTabela(aba.id, aba.base, aba.tabela, linhas.length / aba.porVez, aba.porVez);
+
+const juntando = new WeakMap(); // resultado => a leitura em andamento
+
+/** Põe no fim do resultado o pedaço seguinte dele; quem pede durante uma leitura espera a mesma. @returns {Promise<boolean>} se entrou algo */
+function juntarMais(resultado, pedir) {
+    if (!resultado.temMais) {
+        return Promise.resolve(false);
+    }
+    juntando.has(resultado) || juntando.set(resultado, pedir().then(({ linhas, temMais }) => {
+        resultado.linhas.push(...linhas);
+        resultado.temMais = temMais;
+        return true;
+    }).finally(() => juntando.delete(resultado)));
+    return juntando.get(resultado);
+}
+
+const resumoDaTabela = ({ linhas = [], pular = 0 }) => (linhas.length > 0 ? `${(pular + 1).toLocaleString('pt-BR')} a ${(pular + linhas.length).toLocaleString('pt-BR')}` : '');
+
+/** O Grid chegou ao fim: junta as próximas linhas embaixo. Com linha nova por gravar espera, senão ela sairia da vista. */
+async function avancarTabela(aba) {
+    const { resposta } = aba;
+    if (!resposta?.linhas || aba.novas.length > 0 || !await juntarMais(resposta, () => maisDaTabela(aba, resposta))) {
+        return;
+    }
+    if (aba === tabelaAberta && aba.resposta === resposta) {
+        $('tabela-dados').querySelector('.grade').completar();
+        $('tabela-quais').textContent = resumoDaTabela(resposta);
+        acertarBarra();
+    }
+}
+
 function desenharTabela() {
     const aba = tabelaAberta;
-    const { id, base, tabela, pagina, resposta, rolagem: [x, y] } = aba;
+    const { id, base, tabela, resposta, rolagem: [x, y] } = aba;
     $('tabela-nome').textContent = nomeDaTabela(tabela);
     $('tabela-onde').textContent = [conexaoDe(id)?.nome, base].filter(Boolean).join(' · ');
-    const { erro, linhas = [], pular = 0 } = resposta ?? {};
-    const pronta = resposta && !erro;
+    const { erro, pular = 0 } = resposta ?? {};
+    const pronta = Boolean(resposta && !erro);
     $('tabela-dados').replaceChildren(...painelDaGrade({
         nome: 'tabela', resultado: pronta ? resposta : null, pular,
         aviso: resposta === null ? criar('p', { textContent: 'Lendo…' }) : erro ? criar('p', { className: 'com-erro', textContent: erro }) : null,
-        resumo: linhas.length > 0 ? `${(pular + 1).toLocaleString('pt-BR')} a ${(pular + linhas.length).toLocaleString('pt-BR')}` : '',
-        paginas: { antes: pronta && pagina > 0 ? () => lerTabela(pagina - 1) : null, depois: resposta?.temMais ? () => lerTabela(pagina + 1) : null },
+        resumo: resumoDaTabela(resposta ?? {}),
+        tempo: resposta ? `${aba.tempo} ms` : '',
+        edicao: aba.edicao,
+        avancar: () => tentar(() => avancarTabela(aba)),
         exportar: (formato) => exportarTabela(aba, formato),
+        acoes: {
+            atualizar: () => lerTabela(aba),
+            contar: () => tentar(() => contarTabela(aba)),
+            tamanho: (quantas) => { localStorage.setItem('linhas-por-pagina', quantas); lerTabela(aba); },
+            ...(aba.edicao ? acoesDeEdicao(aba) : {}),
+        },
     }));
     $('tabela-dados').querySelector('.listagem').scrollTo(x, y); // cada aba volta onde estava
+    acertarBarra();
+}
+
+async function contarTabela(aba) {
+    const total = await ponte.contarLinhas(aba.id, aba.base, aba.tabela);
+    aba.total = total;
+    aba === tabelaAberta && acertarBarra();
+    return total;
+}
+
+// ---------- Edição no Grid ----------
+
+const BINARIO = /blob|binary|bytea|image|geometry|geography|point|rowversion/i;
+const semEdicao = (valor) => valor !== null && (valor.length > 5000 || /^0x[0-9a-f]*$/i.test(valor)); // cortado ou binário: gravar estragaria
+
+/** @returns {?object} o que o Grid precisa para editar; null sem chave primária. O resultado do SQL não passa por aqui: é só leitura. */
+function edicaoDe(aba, { colunas, linhas }, daTabela) {
+    const chaves = daTabela.filter((c) => c.chave).map((c) => colunas.indexOf(c.nome));
+    if (chaves.length === 0 || chaves.includes(-1)) {
+        return null;
+    }
+    const bloqueadas = new Set(daTabela.filter((c) => BINARIO.test(c.tipo) || /^timestamp$/i.test(c.tipo) && conexaoDe(aba.id)?.banco === 'sqlserver').map((c) => colunas.indexOf(c.nome)));
+    const onde = (i, c) => `${i},${c}`;
+    const nova = (i) => aba.novas[i - linhas.length]; // as novas vêm depois das lidas, com as colunas preenchidas
+    const original = (i, c) => linhas[i]?.[c];
+    return {
+        chaves, bloqueadas, original, nova,
+        quantas: () => linhas.length + aba.novas.length,
+        excluida: (i) => aba.excluidas.has(i),
+        mudada: (i, c) => (nova(i) ? nova(i).has(c) : aba.mudancas.has(onde(i, c))),
+        valor: (i, c) => (nova(i) ? nova(i).get(c) : aba.mudancas.has(onde(i, c)) ? aba.mudancas.get(onde(i, c)) : linhas[i][c]),
+        podeEditar: (i, c) => !bloqueadas.has(c) && !aba.excluidas.has(i)
+            && (Boolean(nova(i)) || (!semEdicao(linhas[i][c]) && chaves.every((k) => linhas[i][k] !== null && !semEdicao(linhas[i][k])))),
+        mudar: (i, c, novo) => {
+            if (nova(i)) {
+                nova(i).set(c, novo);
+            } else {
+                novo === linhas[i][c] ? aba.mudancas.delete(onde(i, c)) : aba.mudancas.set(onde(i, c), novo);
+            }
+            acertarBarra();
+            desenharAbas();
+        },
+        editando: () => { $('tabela-salvar').disabled = $('tabela-descartar').disabled = false; }, // o clique direto neles grava a caixa aberta
+    };
+}
+
+const pendentes = (aba) => (aba?.mudancas?.size ?? 0) + (aba?.excluidas?.size ?? 0) + (aba?.novas?.length ?? 0);
+
+/** Redesenha mantendo o lugar, e marca de novo a célula. */
+function redesenharEm(i, c) {
+    const lista = () => $('tabela-dados').querySelector('.listagem');
+    tabelaAberta.rolagem = [lista().scrollLeft, lista().scrollTop];
+    desenharTabela();
+    desenharAbas();
+    lista().querySelector('tbody')?.rows[i]?.cells[c + 1]?.click();
+}
+
+function acoesDeEdicao(aba) {
+    const marcada = () => {
+        const celula = $('tabela-dados').querySelector('td.marcada');
+        return celula && { celula, i: celula.parentElement.sectionRowIndex, c: celula.cellIndex - 1 };
+    };
+    const novaLinha = (valores) => {
+        aba.novas.push(valores);
+        redesenharEm(aba.edicao.quantas() - 1, 0);
+    };
+    return {
+        salvar: () => pendentes(aba) > 0 && tentar(() => salvarEdicao(aba)),
+        descartar: () => { aba.mudancas.clear(); aba.excluidas.clear(); aba.novas = []; desenharTabela(); desenharAbas(); },
+        editar: () => { const m = marcada(); m && editarCelula(m.celula, aba.edicao); },
+        incluir: () => novaLinha(new Map()),
+        // a chave e o que não dá para editar ficam com o valor que o banco der
+        duplicar: () => {
+            const m = marcada();
+            m && novaLinha(new Map(aba.resposta.colunas.map((_, c) => [c, aba.edicao.valor(m.i, c)])
+                .filter(([c, v]) => v !== undefined && !aba.edicao.chaves.includes(c) && !aba.edicao.bloqueadas.has(c) && !semEdicao(v))));
+        },
+        excluir: () => {
+            const m = marcada();
+            if (!m) {
+                return;
+            }
+            if (aba.edicao.nova(m.i)) {
+                aba.novas.splice(m.i - aba.resposta.linhas.length, 1);
+                redesenharEm(Math.max(0, m.i - 1), m.c);
+            } else {
+                aba.excluidas.has(m.i) ? aba.excluidas.delete(m.i) : aba.excluidas.add(m.i);
+                redesenharEm(m.i, m.c);
+            }
+        },
+    };
+}
+
+/** O que foi mudado e ainda não gravado: a chave como foi lida e os valores novos. */
+function linhasMudadas({ mudancas, excluidas, novas, edicao, resposta: { colunas, linhas } }) {
+    const chaveDa = (i) => Object.fromEntries(edicao.chaves.map((k) => [colunas[k], linhas[i][k]]));
+    const porNomeDaColuna = (valores) => Object.fromEntries([...valores].map(([c, v]) => [colunas[c], v]));
+    const porLinha = new Map();
+    for (const [onde, valor] of mudancas) {
+        const [i, c] = onde.split(',').map(Number);
+        porLinha.has(i) || porLinha.set(i, new Map());
+        porLinha.get(i).set(c, valor);
+    }
+    return [
+        ...[...excluidas].map((i) => ({ tipo: 'excluir', chave: chaveDa(i) })),
+        ...[...porLinha].filter(([i]) => !excluidas.has(i)).map(([i, valores]) => ({ tipo: 'mudar', chave: chaveDa(i), valores: porNomeDaColuna(valores) })),
+        ...novas.map((valores) => ({ tipo: 'incluir', valores: porNomeDaColuna(valores) })),
+    ];
+}
+
+/** Liga e desliga os botões da barra. Com algo pendente não se troca de página nem se atualiza: se perderia. */
+function acertarBarra() {
+    const aba = tabelaAberta;
+    const quantas = pendentes(aba);
+    const { resposta, total, edicao } = aba;
+    const pronta = Boolean(resposta && !resposta.erro);
+    const parada = quantas === 0;
+    const desligar = (qual, sim) => { const b = $(`tabela-${qual}`); b && (b.disabled = sim); };
+    desligar('atualizar', !parada);
+    desligar('tamanho', !parada);
+    desligar('contar', !pronta);
+    desligar('salvar', quantas === 0);
+    desligar('descartar', quantas === 0);
+    ['editar', 'incluir', 'duplicar', 'excluir'].forEach((qual) => desligar(qual, !edicao));
+    $('tabela-pendentes') && ($('tabela-pendentes').textContent = quantas === 0 ? '' : quantas === 1 ? '1 mudança por gravar' : `${quantas} mudanças por gravar`);
+    $('tabela-total') && ($('tabela-total').textContent = total === null || total === undefined ? '' : `de ${Number(total).toLocaleString('pt-BR')}`);
+}
+
+async function salvarEdicao(aba) {
+    const mudancas = linhasMudadas(aba);
+    const comandos = await ponte.comandosDaEdicao(aba.id, aba.base, aba.tabela, mudancas);
+    const texto = comandos.slice(0, 8).join(';\n') + (comandos.length > 8 ? `;\n… e mais ${comandos.length - 8}` : '');
+    if (!await confirmar({ titulo: `Gravar em "${conexaoDe(aba.id)?.nome}"?`, texto, botao: 'Gravar', desenho: 'salvar' })) {
+        return;
+    }
+    const quantas = await ponte.salvarEdicao(aba.id, aba.base, aba.tabela, mudancas);
+    recado(`Gravado: ${emLinhas(quantas)}.`);
+    const lidas = aba.resposta.linhas.length;
+    aba.mudancas.clear();
+    aba.excluidas.clear();
+    aba.novas = [];
+    desenharAbas();
+    await lerTabela(aba, aba.rolagem, lidas);
+}
+
+async function pedirFechoDaTabela(aba) {
+    if (!pendentes(aba) || await confirmar({ titulo: 'Fechar sem salvar?', texto: 'As mudanças no Grid ainda não foram gravadas.', botao: 'Descartar' })) {
+        tabelasAbertas.has(aba.chave) && fecharTabela(aba);
+    }
 }
 
 async function exportarTabela({ id, base, tabela }, formato) {
@@ -540,40 +739,142 @@ async function exportarTabela({ id, base, tabela }, formato) {
 }
 
 /**
- * O Grid da IDE, o mesmo para a tabela e para o resultado do SQL: as linhas e, embaixo, o resumo, as páginas e a exportação.
- * O que se fizer aqui vale para os dois.
- * @param {{ nome: string, resultado: ?{ colunas?: string[], linhas?: (?string)[][] }, pular?: number, aviso?: ?Node, resumo: string,
- *   paginas?: { antes: ?Function, depois: ?Function }, exportar: (formato: 'csv'|'xlsx') => Promise<void> }} grid
+ * O Grid da IDE, o mesmo para a tabela e para o resultado do SQL: as linhas e, embaixo, a barra.
+ * O que se fizer aqui vale para os dois; o que um deles não tem fica desligado.
+ * @param {{ nome: string, resultado: ?{ colunas?: string[], linhas?: (?string)[][] }, pular?: number, aviso?: ?Node, resumo: string, tempo?: string,
+ *   edicao?: ?object, avancar?: () => void, exportar: (formato: 'csv'|'xlsx') => Promise<void>, acoes?: Object<string, Function> }} grid
  */
-function painelDaGrade({ nome, resultado, pular = 0, aviso = null, resumo, paginas = null, exportar }) {
-    const pagina = (qual, desenho, title, ir) => {
-        const botao = criar('button', { id: `${nome}-${qual}`, className: 'icone', title, disabled: !ir, onclick: ir }, icone(desenho));
-        botao.setAttribute('aria-label', title);
-        return botao;
+function painelDaGrade({ nome, resultado, pular = 0, aviso = null, resumo, tempo = '', edicao = null, avancar, exportar, acoes = {} }) {
+    const botao = (qual, desenho, title, texto = '') => {
+        const b = criar('button', { id: `${nome}-${qual}`, className: texto ? 'com-texto' : 'icone', title, disabled: !acoes[qual], onclick: acoes[qual] ?? null },
+            icone(desenho), ...(texto ? [texto] : []));
+        b.setAttribute('aria-label', title);
+        return b;
     };
-    const baixar = (textContent, formato) => criar('button', { className: 'botao', textContent, onclick: () => tentar(() => exportar(formato)) });
-    const quais = criar('p', { id: `${nome}-quais`, textContent: resumo });
+    const grupo = (...filhos) => criar('span', { className: 'grupo' }, ...filhos);
+    const texto = (qual, textContent = '') => criar('p', { id: `${nome}-${qual}`, className: qual, textContent });
+    const baixar = criar('button', { id: `${nome}-exportar`, className: 'com-texto', title: 'Exportar os dados', disabled: !resultado?.colunas }, icone('exportar'), 'Exportar');
+    baixar.onclick = (e) => {
+        e.stopPropagation();
+        const { left, top } = baixar.getBoundingClientRect();
+        abrirMenuEm(left, top, [['CSV', () => tentar(() => exportar('csv'))], ['Excel', () => tentar(() => exportar('xlsx'))]]);
+    };
+    const tamanho = criar('input', { id: `${nome}-tamanho`, type: 'number', min: 1, max: 1000, title: 'Linhas por página', disabled: !acoes.tamanho, value: acoes.tamanho ? tamanhoDaPagina() : '' });
+    tamanho.setAttribute('aria-label', 'Linhas por página');
+    tamanho.onchange = () => acoes.tamanho(Math.min(Math.max(Math.trunc(Number(tamanho.value)) || 200, 1), 1000));
+    // As setas andam pelos registros já lidos; passando do último, leem mais antes
+    const irPara = async (destino) => {
+        const corpo = listagem.querySelector('tbody');
+        const marcada = corpo?.querySelector('td.marcada');
+        const alvo = destino(marcada ? marcada.parentElement.sectionRowIndex : -1);
+        alvo >= corpo.rows.length && await avancar?.();
+        corpo.rows[Math.min(Math.max(alvo, 0), corpo.rows.length - 1)]?.cells[marcada?.cellIndex ?? 1].click();
+    };
+    const seta = (qual, desenho, title, destino) => {
+        const b = botao(qual, desenho, title);
+        b.disabled = !resultado?.linhas?.length && !edicao?.quantas();
+        b.onclick = () => tentar(() => irPara(destino));
+        return b;
+    };
+    const fimDaPagina = (i) => (Math.floor((i + 1) / tamanhoDaPagina()) + 1) * tamanhoDaPagina() - 1; // já no fim de uma, vai ao da próxima
+    const quais = texto('quais', resumo);
     quais.setAttribute('role', 'status');
+    const listagem = criar('div', { className: 'listagem' }, ...(aviso ? [aviso] : resultado?.colunas ? [grade(resultado, pular, edicao)] : []));
+    if (avancar) {
+        const noFim = () => listagem.scrollHeight - listagem.scrollTop - listagem.clientHeight < 200;
+        let antes = 0; // só descendo: rolar para o lado não pede nada
+        listagem.onscroll = () => { const agora = listagem.scrollTop; agora > antes && noFim() && avancar(); antes = agora; };
+        listagem.onwheel = (e) => { e.deltaY > 0 && noFim() && avancar(); }; // com poucas linhas não há barra de rolagem
+    }
     return [
-        criar('div', { className: 'listagem' }, ...(aviso ? [aviso] : resultado?.colunas ? [grade(resultado, pular)] : [])),
-        criar('footer', { className: 'pe-da-grade' }, quais,
-            ...(paginas ? [pagina('antes', 'voltar', 'Linhas anteriores', paginas.antes), pagina('depois', 'lado', 'Próximas linhas', paginas.depois)] : []),
-            ...(resultado?.colunas ? [baixar('CSV', 'csv'), baixar('Excel', 'xlsx')] : [])),
+        listagem,
+        criar('footer', { className: 'pe-da-grade' },
+            grupo(botao('atualizar', 'recarregar', 'Atualizar', 'Atualizar')),
+            grupo(botao('salvar', 'salvar', 'Gravar as mudanças no banco', 'Salvar'), botao('descartar', 'fechar', 'Desfazer o que não foi gravado', 'Cancelar')),
+            grupo(botao('editar', 'lapis', 'Editar a célula (Enter)'), botao('incluir', 'mais', 'Nova linha'), botao('duplicar', 'duplicar', 'Duplicar a linha'), botao('excluir', 'lixeira', 'Excluir a linha')),
+            grupo(seta('primeira', 'primeira', 'Primeiro registro', () => 0), seta('antes', 'anterior', 'Registro anterior', (i) => i - 1),
+                seta('depois', 'lado', 'Próximo registro', (i) => i + 1), seta('ultima', 'ultima', 'Fim da página', fimDaPagina)),
+            grupo(baixar),
+            grupo(tamanho, botao('contar', 'soma', 'Contar todas as linhas')),
+            quais, texto('total'), texto('tempo', tempo), texto('pendentes')),
     ];
 }
 
 /** @param {{ colunas: string[], linhas: (?string)[][] }} resultado */
-function grade({ colunas, linhas }, pular = 0) {
+function grade({ colunas, linhas }, pular = 0, edicao = null) {
     const cabeca = criar('tr', {}, criar('th'), ...colunas.map((c) => criar('th', { textContent: c, title: c })));
-    const corpo = linhas.map((linha, i) => criar('tr', {}, criar('th', { textContent: pular + i + 1 }), ...linha.map((v) => (v === null
-        ? criar('td', { className: 'nulo', textContent: 'NULL', tabIndex: -1 }) : criar('td', { textContent: v.slice(0, 300), title: v.length > 40 ? v.slice(0, 2000) : '', tabIndex: -1 })))));
-    const tabela = criar('table', {}, criar('thead', {}, cabeca), criar('tbody', {}, ...corpo));
-    ligarCelulas(tabela, linhas);
-    return criar('div', { className: 'grade' }, tabela, ...(linhas.length === 0 ? [criar('p', { textContent: 'Nenhuma linha.' })] : []));
+    const quantas = edicao?.quantas() ?? linhas.length;
+    const linhaDaGrade = (i) => {
+        const nova = Boolean(edicao?.nova(i));
+        return criar('tr', { className: nova ? 'nova' : edicao?.excluida(i) ? 'excluida' : '' }, criar('th', { textContent: nova ? '+' : pular + i + 1 }), ...colunas.map((_, c) => {
+            const celula = criar('td', { tabIndex: -1 });
+            escreverCelula(celula, edicao ? edicao.valor(i, c) : linhas[i][c]);
+            edicao?.mudada(i, c) && celula.classList.add('mudada');
+            return celula;
+        }));
+    };
+    const corpo = criar('tbody', {}, ...Array.from({ length: quantas }, (_, i) => linhaDaGrade(i)));
+    const tabela = criar('table', {}, criar('thead', {}, cabeca), corpo);
+    ligarCelulas(tabela, linhas, edicao);
+    const grid = criar('div', { className: 'grade' }, tabela, ...(quantas === 0 ? [criar('p', { textContent: 'Nenhuma linha.' })] : []));
+    // as lidas que ainda não estão na tela entram antes das novas, sem mexer no que está marcado ou em edição
+    grid.completar = () => {
+        for (let i = corpo.querySelectorAll('tr:not(.nova)').length; i < linhas.length; i++) {
+            corpo.insertBefore(linhaDaGrade(i), corpo.querySelector('tr.nova'));
+        }
+    };
+    return grid;
+}
+
+/** undefined é a coluna não preenchida de uma linha nova. */
+function escreverCelula(celula, valor) {
+    celula.classList.toggle('nulo', valor === null);
+    celula.textContent = valor === null ? 'NULL' : valor?.slice(0, 300) ?? '';
+    celula.title = valor?.length > 40 ? valor.slice(0, 2000) : '';
+}
+
+/** Troca a célula por uma caixa: Enter ou sair dela aceita, Esc desiste, Shift+Enter quebra a linha. */
+function editarCelula(celula, edicao) {
+    let i = celula.parentElement.sectionRowIndex;
+    const c = celula.cellIndex - 1;
+    if (celula.querySelector('textarea') || !edicao.podeEditar(i, c)) {
+        return;
+    }
+    const atual = edicao.valor(i, c);
+    const inicial = (atual ?? '').replaceAll('\r\n', '\n');
+    const caixa = criar('textarea', { value: inicial, rows: inicial.split('\n').length, spellcheck: false });
+    caixa.setAttribute('aria-label', 'Novo valor');
+    let aberta = true;
+    const fechar = (aceitar) => {
+        if (!aberta) {
+            return;
+        }
+        aberta = false;
+        i = celula.parentElement?.sectionRowIndex ?? i; // uma nova desce quando chegam mais linhas
+        const digitado = edicao.original(i, c)?.includes('\r\n') ? caixa.value.replaceAll('\n', '\r\n') : caixa.value;
+        aceitar && caixa.value !== inicial && edicao.mudar(i, c, digitado);
+        escreverCelula(celula, edicao.valor(i, c));
+        celula.classList.toggle('mudada', edicao.mudada(i, c));
+        acertarBarra();
+    };
+    caixa.onblur = () => fechar(true);
+    caixa.onkeydown = (e) => {
+        e.stopPropagation();
+        if (e.key === 'Escape' || (e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab') {
+            e.preventDefault();
+            fechar(e.key !== 'Escape');
+            celula.focus();
+        }
+    };
+    celula.style.minWidth = `${celula.offsetWidth}px`;
+    celula.replaceChildren(caixa);
+    edicao.editando();
+    caixa.focus();
+    caixa.select();
 }
 
 /** Uma célula marcada por vez: clique ou setas escolhem, Ctrl+C copia o valor inteiro. NULL copia vazio. */
-function ligarCelulas(tabela, linhas) {
+function ligarCelulas(tabela, linhas, edicao) {
     let marcada = null;
     // a primeira entra na ordem do Tab: daí em diante, as setas
     const primeira = tabela.querySelector('td');
@@ -596,11 +897,25 @@ function ligarCelulas(tabela, linhas) {
     const ir = (celula) => { marcar(celula); celula.focus(); };
     tabela.onfocusin = ({ target }) => marcar(target); // quem chega com o Tab
     tabela.onclick = ({ target }) => target.tagName === 'TD' && ir(target);
+    tabela.ondblclick = ({ target }) => edicao && target.tagName === 'TD' && editarCelula(target, edicao);
     tabela.onkeydown = (e) => {
         if (e.target !== marcada) {
             return;
         }
         const linha = marcada.parentElement;
+        const [i, c] = [linha.sectionRowIndex, marcada.cellIndex - 1];
+        if (edicao && (e.key === 'Enter' || e.key === 'F2')) {
+            e.preventDefault();
+            editarCelula(marcada, edicao);
+            return;
+        }
+        if (e.ctrlKey && e.key === 'Delete' && edicao?.podeEditar(i, c)) {
+            e.preventDefault();
+            edicao.mudar(i, c, null);
+            escreverCelula(marcada, null);
+            marcada.classList.toggle('mudada', edicao.mudada(i, c));
+            return;
+        }
         const vizinha = { // o índice 0 de cada linha é o número dela
             ArrowLeft: () => marcada.previousElementSibling,
             ArrowRight: () => marcada.nextElementSibling,
@@ -613,7 +928,7 @@ function ligarCelulas(tabela, linhas) {
             alvo?.tagName === 'TD' && ir(alvo);
         } else if (e.ctrlKey && e.code === 'KeyC') {
             e.preventDefault();
-            tentar(() => navigator.clipboard.writeText(linhas[linha.sectionRowIndex][marcada.cellIndex - 1] ?? ''));
+            tentar(() => navigator.clipboard.writeText((edicao ? edicao.valor(i, c) : linhas[i][c]) ?? ''));
         }
     };
 }
@@ -806,7 +1121,21 @@ function abasDoResultado() {
         return aba;
     }));
     abas.setAttribute('role', 'tablist');
-    return [abas, ...painelDaGrade({ nome: 'sql', resultado: r, resumo: `${resumoDoResultado(r)} · ${tempo} ms`, exportar: (formato) => exportarResultado(qual, formato) })];
+    const { chave } = sqlAberto;
+    return [abas, ...painelDaGrade({ nome: 'sql', resultado: r, resumo: resumoDoResultado(r), tempo: `${tempo} ms`, avancar: () => tentar(() => avancarResultado(chave, qual)), exportar: (formato) => exportarResultado(qual, formato) })];
+}
+
+/** Como na tabela: chegou ao fim do resultado, entram as próximas linhas dele. */
+async function avancarResultado(chave, qual) {
+    const resposta = resultadosDoSql.get(chave);
+    const r = resposta?.resultados?.[qual];
+    if (!r?.linhas || !await juntarMais(r, () => ponte.maisDoResultado(chave, qual, r.linhas.length))) {
+        return;
+    }
+    if (chaveDoSql() === chave && resultadosDoSql.get(chave) === resposta && (resposta.qual ?? 0) === qual) {
+        $('sql-resultado').querySelector('.grade').completar();
+        $('sql-quais').textContent = resumoDoResultado(r);
+    }
 }
 
 async function exportarResultado(qual, formato) {
@@ -999,7 +1328,7 @@ function voltarDosBancos() {
 const abasDosBancos = () => [
     ...(fichaDaConexao ? [{ id: 'conexao-pagina', nome: fichaDaConexao.id ? 'Editar conexão' : 'Nova conexão', desenho: 'banco', mostrar: () => mostrarFichaDaConexao(), fechar: fecharFichaDaConexao }] : []),
     // como as de SQL, dividem a mesma página
-    ...[...tabelasAbertas.values()].map((a) => ({ id: a === tabelaAberta ? 'tabela-pagina' : a.chave, nome: nomeDaAbaDeTabela(a), desenho: 'tabela', mostrar: () => mostrarTabela(true, a), fechar: () => fecharTabela(a) })),
+    ...[...tabelasAbertas.values()].map((a) => ({ id: a === tabelaAberta ? 'tabela-pagina' : a.chave, nome: nomeDaAbaDeTabela(a), desenho: 'tabela', mostrar: () => mostrarTabela(true, a), fechar: () => pedirFechoDaTabela(a), suja: pendentes(a) > 0 })),
     ...(salvosAbertos ? [{ id: 'salvos-pagina', nome: 'Scripts SQL', desenho: 'script', mostrar: () => mostrarSalvos(), fechar: fecharSalvos }] : []),
     // as abas de SQL dividem a mesma página: só a que está no editor responde por ela
     ...[...sqlsAbertos.values()].map((a) => ({ id: a === sqlAberto ? 'sql-pagina' : a.chave, nome: a.salvo || a.novo ? tituloDaAba(a) : `SQL · ${a.base || conexaoDe(a.id)?.nome}`, suja: scriptPorSalvar(a),
@@ -1027,7 +1356,6 @@ function ligarBancos() {
     $('con-testar').onclick = testarConexaoDaFicha;
     $('conexao-pagina').querySelector('form').onsubmit = (e) => { e.preventDefault(); $('con-salvar').disabled || salvarConexao(); };
     $('tabela-dados').addEventListener('scroll', (e) => { tabelaAberta && (tabelaAberta.rolagem = [e.target.scrollLeft, e.target.scrollTop]); }, true);
-    $('tabela-atualizar').onclick = () => lerTabela(tabelaAberta.pagina);
     $('tabela-sql').onclick = () => tentar(() => abrirSql(tabelaAberta.id, tabelaAberta.base));
     $('sql-titulo').onclick = () => (sqlAberto.salvo || sqlAberto.novo) && editarTitulo();
     $('sql-editar-titulo').onclick = () => editarTitulo();

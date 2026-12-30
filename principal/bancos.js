@@ -32,6 +32,7 @@ class Bancos {
         Object.assign(this, { caminho, cofre });
         this.abertas = new Map(); // chave => promessa da conversa com o banco
         this.rodando = new Set(); // chaves com um comando em andamento
+        this.gravando = new Set();
         this.canceladas = new Set();
         this.filas = new Map(); // chave => o último pedido dela
         this.ultimos = new Map(); // aba da tela => os resultados inteiros do que ela executou
@@ -296,6 +297,82 @@ class Bancos {
         return this.linhas(id, base, tabela, 0, GUARDAR_LINHAS);
     }
 
+    /** Os comandos do que mudou no Grid: cada linha é achada pela chave primária. */
+    async comandosDaEdicao(id, base, { esquema, nome, tipo }, mudancas) {
+        const c = this.conector(id);
+        const alvo = { base, esquema, nome };
+        const colunas = await this.colunas(id, base, alvo);
+        const existem = new Set(colunas.map((coluna) => coluna.nome));
+        const chaves = colunas.filter((coluna) => coluna.chave).map((coluna) => coluna.nome);
+        if (tipo === 'visao' || chaves.length === 0) {
+            throw new Error('Só dá para editar uma tabela com chave primária.');
+        }
+        const literal = (valor) => (valor === null ? 'NULL' : c.texto(String(valor)));
+        const tabela = c.tabela(alvo);
+        const onde = (chave) => {
+            if (!chaves.every((n) => typeof chave?.[n] === 'string')) {
+                throw new Error('A tabela mudou desde que foi lida. Atualize e tente de novo.');
+            }
+            return chaves.map((n) => `${c.nome(n)} = ${literal(chave[n])}`).join(' AND ');
+        };
+        const comando = ({ tipo, chave, valores = {} }) => {
+            if (tipo === 'excluir') {
+                return `DELETE FROM ${tabela} WHERE ${onde(chave)}`;
+            }
+            const mudadas = Object.keys(valores);
+            if (!mudadas.every((n) => existem.has(n)) || (tipo === 'mudar' && mudadas.length === 0)) {
+                throw new Error('A tabela mudou desde que foi lida. Atualize e tente de novo.');
+            }
+            if (tipo === 'mudar') {
+                return `UPDATE ${tabela} SET ${mudadas.map((n) => `${c.nome(n)} = ${literal(valores[n])}`).join(', ')} WHERE ${onde(chave)}`;
+            }
+            if (mudadas.length === 0) { // tudo com o valor padrão do banco
+                return `INSERT INTO ${tabela} ${this.conexao(id).banco === 'mysql' ? '() VALUES ()' : 'DEFAULT VALUES'}`;
+            }
+            return `INSERT INTO ${tabela} (${mudadas.map(c.nome).join(', ')}) VALUES (${mudadas.map((n) => literal(valores[n])).join(', ')})`;
+        };
+        // excluir vem antes: uma linha nova pode reaproveitar o que a excluída ocupava
+        return ['excluir', 'mudar', 'incluir'].flatMap((tipo) => mudancas.filter((m) => m.tipo === tipo).map(comando));
+    }
+
+    /** @returns {Promise<string>} quantas linhas a tabela tem */
+    async contar(id, base, { esquema, nome }) {
+        const [{ linhas }] = await this.rodarEm(id, base, 'dados', `SELECT COUNT(*) FROM ${this.conector(id).tabela({ base, esquema, nome })}`);
+        return String(linhas[0][0]);
+    }
+
+    /** Tudo ou nada: se um comando falha, ou não acha exatamente uma linha, nenhum fica. @returns {Promise<number>} linhas gravadas */
+    async salvarEdicao(id, base, tabela, mudancas) {
+        const comandos = await this.comandosDaEdicao(id, base, tabela, mudancas);
+        const chave = chaveDe(id, base, 'gravar');
+        if (this.gravando.has(chave)) {
+            throw new Error('A gravação anterior ainda não terminou.');
+        }
+        this.gravando.add(chave);
+        const rodar = (sql) => this.rodarEm(id, base, 'gravar', sql);
+        const sqlServer = this.conexao(id).banco === 'sqlserver';
+        try {
+            await rodar(sqlServer ? 'BEGIN TRANSACTION' : 'BEGIN');
+            try {
+                for (const comando of comandos) {
+                    // no SQL Server um gatilho soma contagens: o @@ROWCOUNT é só a do UPDATE
+                    const resultados = await rodar(sqlServer ? `${comando};\nSELECT @@ROWCOUNT` : comando); // INSERT, UPDATE ou DELETE: sempre uma linha
+                    const achadas = sqlServer ? Number(resultados.at(-1).linhas[0][0]) : resultados[0].afetadas;
+                    if (achadas !== 1) {
+                        throw new Error('Nada foi gravado: uma das linhas mudou ou não existe mais. Atualize a tabela.');
+                    }
+                }
+                await rodar('COMMIT');
+            } catch (e) {
+                await rodar('ROLLBACK').catch(() => {});
+                throw e;
+            }
+            return comandos.length;
+        } finally {
+            this.gravando.delete(chave);
+        }
+    }
+
     /** @returns {Promise<{ cancelado: true }|{ resultados: object[], tempo: number }>} */
     async rodarSql(id, base, sql, aba = '') {
         const chave = chaveDe(id, base, 'sql');
@@ -305,7 +382,7 @@ class Bancos {
             this.ultimos.delete(aba);
             this.ultimos.set(aba, resultados);
             this.ultimos.size > GUARDADOS && this.ultimos.delete(this.ultimos.keys().next().value);
-            return { resultados: resultados.map((r) => (r.linhas ? { ...r, linhas: r.linhas.slice(0, NA_TELA) } : r)), tempo: Math.round(performance.now() - inicio) };
+            return { resultados: resultados.map((r) => (r.linhas ? { ...r, linhas: r.linhas.slice(0, NA_TELA), temMais: r.linhas.length > NA_TELA } : r)), tempo: Math.round(performance.now() - inicio) };
         } catch (e) {
             if (this.canceladas.has(chave)) {
                 return { cancelado: true };
@@ -316,11 +393,18 @@ class Bancos {
         }
     }
 
+    /** O pedaço seguinte de um resultado guardado, para o Grid que chegou ao fim. */
+    maisDoResultado(aba, qual, de) {
+        const { linhas } = this.resultado(aba, qual);
+        const inicio = Math.max(0, Math.trunc(Number(de)) || 0);
+        return { linhas: linhas.slice(inicio, inicio + NA_TELA), temMais: linhas.length > inicio + NA_TELA };
+    }
+
     /** O resultado inteiro, como veio do banco. */
     resultado(aba, qual) {
         const resultado = this.ultimos.get(aba)?.[qual];
         if (!resultado?.colunas) {
-            throw new Error('Execute de novo para exportar.');
+            throw new Error('Esse resultado não está mais guardado. Execute de novo.');
         }
         return resultado;
     }

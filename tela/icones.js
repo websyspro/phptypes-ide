@@ -7,6 +7,14 @@ const DESENHOS = {
     pastaAberta: 'M1.75 11.75v-7.5c0-.6.4-1 1-1h3.1l1.4 1.6h5c.6 0 1 .4 1 1v1M1.75 11.85l1.7-4.3c.1-.4.5-.7.9-.7h9.5c.5 0 .8.5.7.9l-1.3 4.3c-.1.5-.5.8-1 .8H2.7c-.5 0-.9-.4-.95-1z',
     referencia: 'M2 4.5h6M2 8h11.5M2 11.5h6M10.5 5l3 3-3 3',
     indice: 'M2.5 8.5h11v5h-11zM2.5 11h11M8 8.5v5M8 1.75v4.5M6 4.25l2 2 2-2',
+    // a barra do Grid
+    primeira: 'M4 3.5v9M12 3.5L7.5 8l4.5 4.5',
+    anterior: 'M10.5 3.5L6 8l4.5 4.5',
+    ultima: 'M12 3.5v9M4 3.5L8.5 8L4 12.5',
+    duplicar: 'M5.5 5.5h8v8h-8zM10.5 2.5h-8v8',
+    salvar: 'M8 1.75a6.25 6.25 0 1 1 0 12.5a6.25 6.25 0 0 1 0-12.5zM5 8.25l2 2 4-4.25',
+    exportar: 'M3 9v4.5h10V9M8 10V2.5M5 5.5l3-3 3 3',
+    soma: 'M11.5 3h-7l4 5-4 5h7',
     // pasta com um selo no canto, um para cada grupo de uma tabela
     grupoDeColunas: 'M7 12.25H2.75c-.6 0-1-.4-1-1v-7c0-.6.4-1 1-1h3.1l1.4 1.6h6c.6 0 1 .4 1 1V7M9 9h2v5.5H9zM12.75 9h2v5.5h-2z',
     grupoDeChaves: 'M7 12.25H2.75c-.6 0-1-.4-1-1v-7c0-.6.4-1 1-1h3.1l1.4 1.6h6c.6 0 1 .4 1 1V7M10.25 8.75a1.75 1.75 0 1 1 0 3.5a1.75 1.75 0 0 1 0-3.5zM11.5 11.75l3 3M13 13.25l1.25-1.25',

@@ -797,7 +797,8 @@ const acoes = {
     rotinasDaBase: (id, base, tipo) => bancos.rotinas(id, base, tipo === 'funcao' ? 'funcao' : 'procedimento'),
     parametrosDaRotina: (id, base, rotina) => bancos.parametros(id, base, rotina),
     scriptDaRotina: (id, base, rotina, qual) => bancos.scriptDaRotina(id, base, rotina, qual),
-    linhasDaTabela: (id, base, tabela, pagina) => bancos.linhas(id, base, tabela, pagina),
+    linhasDaTabela: (id, base, tabela, pagina, quantas) => bancos.linhas(id, base, tabela, pagina, Math.min(Math.max(Math.trunc(Number(quantas)) || 200, 1), 1000)),
+    contarLinhas: (id, base, tabela) => bancos.contar(id, base, tabela),
     lerSql: (id, base) => bancos.lerSql(id, base),
     guardarSql: (id, base, texto) => bancos.guardarSql(id, base, texto),
     lerSalvos: (id, base, tabela) => bancos.lerSalvos(id, base, tabela),
@@ -818,7 +819,10 @@ const acoes = {
         return response === 0 ? bancos.rodarSql(id, base, sql, aba) : null;
     },
     cancelarSql: (id, base) => bancos.cancelarSql(id, base),
+    maisDoResultado: (aba, qual, de) => bancos.maisDoResultado(aba, qual, de),
     /** @returns {Promise<?string>} onde ficou, ou null se a pessoa desistiu */
+    comandosDaEdicao: (id, base, tabela, mudancas) => bancos.comandosDaEdicao(id, base, tabela, mudancas),
+    salvarEdicao: (id, base, tabela, mudancas) => bancos.salvarEdicao(id, base, tabela, mudancas),
     exportarResultado: (aba, qual, formato, nome) => salvarPlanilha(bancos.resultado(aba, qual), formato, nome),
     exportarTabela: async (id, base, tabela, formato) => salvarPlanilha(await bancos.tudoDaTabela(id, base, tabela), formato, tabela.nome),
     lerRotas: () => rotas.ler(),
